@@ -1,0 +1,1954 @@
+/*
+ * main.c - PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega
+ * Dreamcast (KallistiOS). Core: ../core (C port of DreamPotato, MIT).
+ *
+ * Two modes, chosen at start-up:
+ *
+ *   standalone  the romdisk holds a .VMS (make VMS=...): it starts at once,
+ *               no file browser. R trigger = copy it to a real VMU. START or
+ *               the program's own exit leave PotatoDC.
+ *   normal      empty romdisk: a file browser over /cd, /pc (dcload), /sd and
+ *               /ide. Y = copy the selected file to a real VMU.
+ *
+ * Leaving PotatoDC starts GinBoot when the build embeds it (make GINBOOT=...),
+ * else returns to dcload if attached, else to the BIOS menu (platform.c).
+ *
+ * Playing: D-pad = VMU D-pad, A = A, B = B, X = MODE, Y = SLEEP,
+ *          L trigger = sound on/off.
+ *
+ * The VMU screen is drawn 8x on the TV with a little LCD persistence (VMU
+ * demos flicker pixels to fake grey shades) and is mirrored to a real VMU
+ * plugged in controller port A, if there is one.
+ */
+#include <kos.h>
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <dc/sound/stream.h>
+#include <dc/maple/vmu.h>
+#include <dc/vmufs.h>
+
+#include "../core/vmu.h"
+#include "platform.h"
+#include "theme.h"
+
+KOS_INIT_FLAGS(INIT_DEFAULT);
+
+/* KOS' AICA (ARM) sound driver image, from libkallisti */
+extern const unsigned char snd_stream_drv_data[];
+extern const int snd_stream_drv_size;
+
+/*
+ * Since KOS commit 8690c6dd (June 2026) the ARM driver unmasks its timer FIQ
+ * with "msr CPSR_c, r0", which Flycast and Demul ignore: the driver never
+ * ticks and every stream stays silent. "msr CPSR_fc, r0" does the same on a
+ * real ARM7 (r0 holds the current CPSR with only I/F changed) and works in
+ * emulators. Same fix as the Hitmen player.
+ */
+static void fix_sound_driver(void)
+{
+    uint32_t *p = (uint32_t *)snd_stream_drv_data;
+    int i;
+    for (i = 0; i < snd_stream_drv_size / 4; i++)
+        if (p[i] == 0xe121f000)
+        {
+            p[i] = 0xe129f000;
+            dcache_wback_range((uintptr_t)&p[i], 4);
+            return;
+        }
+}
+
+/* ---------------------------------------------------------------------- */
+
+#define AUDIO_RATE      22050
+#define AUDIO_BUF_BYTES 8192
+
+#define TXT_W           512
+#define TXT_H           512
+#define TXT_Y           48     /* text starts 10% down: TVs crop the overscan edges */
+#define TXT_ROWS        16     /* rows 0-15 end at y=432 (title-safe bottom) */
+
+#define LCD_SCALE       8      /* 384x256: leaves room for text inside the TV safe area */
+#define LCD_X           ((640 - VMUE_LCD_W * LCD_SCALE) / 2)
+#define LCD_Y           72
+
+
+#define PERSIST         96      /* 0..255: how much of the previous frame stays */
+
+#define MAX_ENTRIES     256
+#define LIST_ROW        3       /* browser list: rows 3..12 */
+static int g_list_rows = 10;     /* list rows on screen (THEME.INI [list] rows) */
+#define LIST_ROWS       g_list_rows
+
+typedef struct
+{
+    char path[256];
+    char name[64];
+    char desc[33];
+} vms_file;
+
+typedef struct
+{
+    char    name[64];
+    uint8_t dir;
+} dir_entry;
+
+static vmue_state  g_vmu;
+static vms_file   g_cur;             /* the program being played (or copied) */
+static int        g_playing;         /* 1 while a program runs */
+static int        g_standalone;      /* the romdisk had a .VMS */
+
+static dir_entry *g_ent;             /* normal mode: current directory */
+static int        g_nent;
+static char       g_cwd[256];        /* "" = the list of devices */
+static int        g_sel, g_top;
+static vms_file   g_selinfo;         /* description of the selected .VMS */
+static int        g_selinfo_idx = -1;
+
+static pvr_ptr_t  g_lcd_tex;
+static pvr_ptr_t  g_txt_tex;
+static uint16_t   g_lcd_pix[64 * 32] __attribute__((aligned(32)));
+static uint16_t  *g_txt_pix;
+static uint8_t    g_level[VMUE_LCD_W * VMUE_LCD_H];   /* 0 = off, 255 = on */
+static uint8_t    g_lcd_bits[VMUE_LCD_BYTES];
+static uint8_t    g_sent_bits[4][VMUE_LCD_BYTES];   /* last picture sent to A1..D1 */
+static uint8_t    g_sent_ok[4];                     /* g_sent_bits[port] is on that VMU */
+static uint64_t   g_last_vmu_send;
+
+static snd_stream_hnd_t g_stream = SND_STREAM_INVALID;
+static volatile int g_muted;        /* X in the browser, L trigger while playing */
+static int16_t    g_abuf[AUDIO_BUF_BYTES / 2] __attribute__((aligned(32)));
+
+/* end-of-copy beep, mixed in by audio_cb() */
+#define BEEP_MAX (AUDIO_RATE / 2)
+static int16_t      g_beep[BEEP_MAX];
+static volatile int g_beep_len, g_beep_pos;
+
+static uint8_t   *g_vms_data;
+
+/* Optional official VMU BIOS (64 KB); NULL = the built-in stand-ins */
+#define BIOS_NAME   "VMU_BIOS.BIN"
+#define BIOS_SIZE   0x10000
+static uint8_t   *g_bios;
+static char       g_bios_from[16];
+
+/* ---------------------------------------------------------------------- */
+/* Files                                                                  */
+/* ---------------------------------------------------------------------- */
+
+static int ends_with(const char *s, const char *ext)
+{
+    size_t n = strlen(s), m = strlen(ext), i;
+    if (n <= m)
+        return 0;
+    for (i = 0; i < m; i++)
+        if (toupper((unsigned char)s[n - m + i]) != toupper((unsigned char)ext[i]))
+            return 0;
+    return 1;
+}
+
+/* Programs PotatoDC lists and plays: .VMS, and .DCI (Nexus card dumps) */
+static int is_program_file(const char *s)
+{
+    return ends_with(s, ".vms") || ends_with(s, ".dci");
+}
+
+static long load_file(const char *path, uint8_t **out)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    *out = NULL;
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (n < 0 || n > 0x40000)            /* a VMU holds 128 KB: refuse anything huge */
+    {
+        fclose(f);
+        return -1;
+    }
+    *out = (uint8_t *)malloc((size_t)n + 1);
+    if (!*out || fread(*out, 1, (size_t)n, f) != (size_t)n)
+    {
+        fclose(f);
+        free(*out);
+        *out = NULL;
+        return -1;
+    }
+    fclose(f);
+    return n;
+}
+
+/*
+ * Load a program as VMS bytes: a .VMS as it is, a .DCI decoded (its 32-byte
+ * directory entry goes to *info). info->type is 0 for a plain VMS.
+ */
+static long load_program(const char *path, uint8_t **out, vmue_dci_info *info)
+{
+    uint8_t *raw, *vms;
+    long n = load_file(path, &raw);
+    vmue_u32 size;
+
+    if (info)
+        memset(info, 0, sizeof *info);
+    *out = raw;
+    if (n < 0 || !ends_with(path, ".dci"))
+        return n;
+    *out = NULL;
+    vms = (uint8_t *)malloc((size_t)n);
+    if (!vms || vmue_dci_decode(raw, (vmue_u32)n, vms, (vmue_u32)n, &size, info) != 0)
+    {
+        printf("%s: not a DCI file\n", path);
+        free(vms);
+        free(raw);
+        return -1;
+    }
+    free(raw);
+    *out = vms;
+    return (long)size;
+}
+
+/* The VMI next to a VMS: same name, last letter I (same case). */
+static void vmi_path_of(const char *vms, char *out, size_t size)
+{
+    size_t len;
+    snprintf(out, size, "%s", vms);
+    len = strlen(out);
+    if (len)
+        out[len - 1] = (out[len - 1] == 's') ? 'i' : 'I';
+}
+
+/* Description from the VMI (offset 4, 32 bytes); for a DCI, the VMS
+   header's Dreamcast description (header + $10, 32 bytes); else the name. */
+static void read_description(vms_file *vf)
+{
+    char vmi[256];
+    uint8_t *data;
+    long n;
+    int i;
+
+    if (ends_with(vf->path, ".dci"))
+    {
+        vmue_dci_info info;
+        n = load_program(vf->path, &data, &info);
+        if (n >= (long)info.header_block * 512 + 0x30)
+            memcpy(vf->desc, data + info.header_block * 512 + 0x10, 32);
+        n = 0x24;                           /* desc is filled: clean it below */
+    }
+    else
+    {
+        vmi_path_of(vf->path, vmi, sizeof vmi);
+        n = load_file(vmi, &data);
+        if (n >= 0x24)
+            memcpy(vf->desc, data + 4, 32);
+    }
+    if (n >= 0x24)
+    {
+        vf->desc[32] = 0;
+        for (i = 0; i < 32; i++)
+            if (vf->desc[i] && (vf->desc[i] < 32 || vf->desc[i] > 126))
+                vf->desc[i] = ' ';
+        for (i = 31; i >= 0 && (vf->desc[i] == ' ' || vf->desc[i] == 0); i--)
+            vf->desc[i] = 0;
+    }
+    free(data);
+    if (!vf->desc[0])
+        snprintf(vf->desc, sizeof vf->desc, "%.32s", vf->name);
+}
+
+static void make_file(vms_file *vf, const char *dir, const char *name)
+{
+    memset(vf, 0, sizeof *vf);
+    snprintf(vf->name, sizeof vf->name, "%s", name);
+    snprintf(vf->path, sizeof vf->path, "%s/%s", dir, name);
+    read_description(vf);
+}
+
+/* Standalone mode: the first .VMS in the romdisk. */
+/*
+ * Look for an official BIOS dump named VMU_BIOS.BIN: the romdisk first
+ * (make BIOS=...), then, in normal mode, the disc, SD card, IDE and dcload.
+ * Accepted if it is exactly 64 KB and its firmware table is there ($0100
+ * FM_WRT_EX and $01F0 EXIT_EX are not empty). With it, the program's BIOS
+ * calls run the real code; without it, the stand-ins in core/vmu_hle.c.
+ */
+static void load_bios(int all_devices)
+{
+    static const char *dirs[] = { "/rd", "/cd", "/sd", "/ide", "/pc" };
+    int i, n = all_devices ? (int)(sizeof dirs / sizeof dirs[0]) : 1;
+
+    for (i = 0; i < n && !g_bios; i++)
+    {
+        char path[32];
+        uint8_t *data;
+        long size;
+        if (!strcmp(dirs[i], "/pc") && !storage_has_dcload())
+            continue;
+        snprintf(path, sizeof path, "%s/%s", dirs[i], BIOS_NAME);
+        size = load_file(path, &data);
+        if (size < 0)
+            continue;
+        if (size != BIOS_SIZE || data[0x100] == 0xFF || data[0x1F0] == 0xFF)
+        {
+            printf("bios: %s ignored (%ld bytes, not a VMU BIOS)\n", path, size);
+            free(data);
+            continue;
+        }
+        g_bios = data;
+        snprintf(g_bios_from, sizeof g_bios_from, "%s", dirs[i]);
+        g_vmu.rom = g_bios;                 /* kept by vmue_reset/vmue_load_game */
+        printf("bios: using %s\n", path);
+    }
+    if (!g_bios)
+        printf("bios: none found, using the built-in stand-ins\n");
+}
+
+static int find_embedded(vms_file *vf)
+{
+    DIR *d = opendir("/rd");
+    struct dirent *e;
+    int found = 0;
+    if (!d) return 0;
+    while (!found && (e = readdir(d)) != NULL)
+        if (is_program_file(e->d_name) && strlen(e->d_name) < sizeof vf->name)
+        {
+            make_file(vf, "/rd", e->d_name);
+            found = 1;
+        }
+    closedir(d);
+    return found;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Browser (normal mode)                                                  */
+/* ---------------------------------------------------------------------- */
+
+static int entry_cmp(const void *a, const void *b)
+{
+    const dir_entry *x = (const dir_entry *)a, *y = (const dir_entry *)b;
+    if (!strcmp(x->name, "..")) return -1;
+    if (!strcmp(y->name, "..")) return 1;
+    if (x->dir != y->dir) return y->dir - x->dir;      /* directories first */
+    return strcasecmp(x->name, y->name);
+}
+
+static void add_entry(const char *name, int dir)
+{
+    if (g_nent >= MAX_ENTRIES || strlen(name) >= sizeof g_ent[0].name)
+        return;
+    strcpy(g_ent[g_nent].name, name);
+    g_ent[g_nent].dir = (uint8_t)dir;
+    g_nent++;
+}
+
+/* Fill the list for g_cwd ("" = devices). Returns -1 if it cannot be read. */
+static int read_dir(void)
+{
+    static const char *devices[] = { "cd", "pc", "sd", "ide" };
+    DIR *d;
+    struct dirent *e;
+    unsigned i;
+
+    if (!g_ent)
+        g_ent = (dir_entry *)malloc(sizeof(dir_entry) * MAX_ENTRIES);
+    g_nent = 0;
+    g_sel = g_top = 0;
+    g_selinfo_idx = -1;
+
+    if (!g_cwd[0])
+    {
+        for (i = 0; i < sizeof devices / sizeof devices[0]; i++)
+        {
+            char p[8];
+            if (!strcmp(devices[i], "pc") && !storage_has_dcload())
+                continue;
+            snprintf(p, sizeof p, "/%s", devices[i]);
+            d = opendir(p);
+            if (d)
+            {
+                closedir(d);
+                add_entry(p, 1);
+            }
+        }
+        return 0;
+    }
+
+    d = opendir(g_cwd);
+    if (!d)
+        return -1;
+    add_entry("..", 1);
+    while ((e = readdir(d)) != NULL)
+    {
+        int dir = (e->d_type & 4) != 0;          /* DT_DIR, as in snes4all */
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        if (dir || is_program_file(e->d_name))
+            add_entry(e->d_name, dir);
+    }
+    closedir(d);
+    qsort(g_ent, (size_t)g_nent, sizeof g_ent[0], entry_cmp);
+    return 0;
+}
+
+static void go_up(void)
+{
+    char *s = strrchr(g_cwd, '/');
+    char was[64] = "";
+    int i;
+    if (s && s != g_cwd)
+    {
+        snprintf(was, sizeof was, "%s", s + 1);
+        *s = 0;
+    }
+    else
+    {
+        snprintf(was, sizeof was, "%s", g_cwd);  /* "/cd" -> device list */
+        g_cwd[0] = 0;
+    }
+    read_dir();
+    for (i = 0; i < g_nent; i++)                 /* keep the cursor on where we were */
+        if (!strcmp(g_ent[i].name, was))
+        {
+            g_sel = i;
+            g_top = i >= LIST_ROWS ? i - LIST_ROWS + 1 : 0;
+            break;
+        }
+}
+
+/* A on an entry: open a directory, or fill g_cur for a .VMS (returns 1). */
+static int open_entry(int idx)
+{
+    dir_entry *e = &g_ent[idx];
+    if (!strcmp(e->name, ".."))
+    {
+        go_up();
+        return 0;
+    }
+    if (e->dir)
+    {
+        char old[256];
+        strcpy(old, g_cwd);
+        if (!g_cwd[0])
+            snprintf(g_cwd, sizeof g_cwd, "%s", e->name);
+        else if (strlen(g_cwd) + strlen(e->name) + 2 < sizeof g_cwd)
+            strcat(strcat(g_cwd, "/"), e->name);
+        if (read_dir() < 0)
+        {
+            strcpy(g_cwd, old);
+            read_dir();
+        }
+        return 0;
+    }
+    make_file(&g_cur, g_cwd, e->name);
+    return 1;
+}
+
+/* Description of the selected file, read once per selection. */
+static const vms_file *selected_file(void)
+{
+    if (g_nent == 0 || g_ent[g_sel].dir || !g_cwd[0])
+        return NULL;
+    if (g_selinfo_idx != g_sel)
+    {
+        make_file(&g_selinfo, g_cwd, g_ent[g_sel].name);
+        g_selinfo_idx = g_sel;
+    }
+    return &g_selinfo;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Text: FONT.PVR from the romdisk, else the BIOS font into a texture      */
+/* ---------------------------------------------------------------------- */
+/*
+ * Two layouts:
+ *   classic  rows 24 px apart from y=48 (BIOS font, or FONT.PVR at 13 px);
+ *   panels   BKGND.PVR + FONT.PVR: the Manifest menu's 16 px grid (40x30),
+ *            text in its zones: A = path (row 4), B = list (rows 6-15, with a
+ *            highlight bar), C = description (rows 19-24, 28 columns),
+ *            D = right panel (col 31, rows 19-24), help line on row 28.
+ */
+
+#define FONT_SIZE  13           /* classic layout with FONT.PVR: 40 columns = 520 px */
+#define FONT_X     60           /* centred, inside the title-safe area */
+#define MAX_ITEMS  48
+
+typedef struct
+{
+    int16_t  x, y;
+    uint8_t  size;
+    int8_t   icon;                    /* ICON_*, or -1 for text */
+    uint32_t argb;
+    char     s[52];
+} txt_item;
+
+static txt_item   g_items[MAX_ITEMS];
+static int        g_nitems;
+static int        g_panels;          /* theme layout (BKGND + FONT): THEME.INI positions */
+static int        g_bar_y = -1;      /* highlight bar behind the selected row */
+
+/* VMU screen on the TV: big in the classic layout, where THEME.INI says in
+   the theme layout (apply_layout) */
+static float      g_lcd_scale = 8;
+static int        g_lcd_x = (640 - 48 * 8) / 2, g_lcd_y = 72, g_bezel = 16;
+static uint32_t   g_bezel_argb = 0xFF303840;
+#undef  LCD_SCALE
+#undef  LCD_X
+#undef  LCD_Y
+#define LCD_SCALE g_lcd_scale
+#define LCD_X     g_lcd_x
+#define LCD_Y     g_lcd_y
+
+static void txt_clear(void)
+{
+    g_nitems = 0;
+    g_bar_y = -1;
+    if (!theme_has_font())
+        memset(g_txt_pix, 0, TXT_W * TXT_H * 2);
+}
+
+/* String at pixel (x, y), size px per character (FONT.PVR); fg is RGB565. */
+static void txt_at(int x, int y, int size, uint32_t fg, const char *s)
+{
+    txt_item *it;
+    if (g_nitems >= MAX_ITEMS || !s[0])
+        return;
+    it = &g_items[g_nitems++];
+    it->x = (int16_t)x;
+    it->y = (int16_t)y;
+    it->size = (uint8_t)size;
+    it->icon = -1;
+    it->argb = 0xFF000000 | ((fg & 0xF800) << 8) | ((fg & 0x07E0) << 5) | ((fg & 0x001F) << 3);
+    snprintf(it->s, sizeof it->s, "%s", s);
+    if (!theme_has_font() && x >= 64 && y >= TXT_Y && y + BFONT_HEIGHT <= TXT_Y + TXT_H)
+        bfont_draw_str_ex(g_txt_pix + (y - TXT_Y) * TXT_W + (x - 64), TXT_W,
+                          fg, 0x0000, 16, false, s);
+}
+
+/* Theme layout: text with an ARGB colour (needs FONT.PVR) */
+static void txt_argb(int x, int y, int size, uint32_t argb, const char *s)
+{
+    txt_item *it;
+    if (g_nitems >= MAX_ITEMS || !s[0])
+        return;
+    it = &g_items[g_nitems++];
+    it->x = (int16_t)x;
+    it->y = (int16_t)y;
+    it->size = (uint8_t)size;
+    it->icon = -1;
+    it->argb = argb;
+    snprintf(it->s, sizeof it->s, "%s", s);
+}
+
+/* Theme layout: a text block line, cut to the block's width */
+static void txt_box(const theme_box *b, int line, uint32_t argb, const char *s)
+{
+    char buf[52];
+    int cols = b->cols < 51 ? b->cols : 51;
+    snprintf(buf, sizeof buf, "%.*s", cols, s);
+    txt_argb(b->x, b->y + line * b->row_h, b->size, argb, buf);
+}
+
+/* Theme layout: an icon (BTN_*.PVR ...) at (x, y), size x size */
+static int icon_at(int icon, int x, int y, int size)
+{
+    txt_item *it;
+    if (g_nitems >= MAX_ITEMS || !theme_has_icon(icon))
+        return 0;
+    it = &g_items[g_nitems++];
+    it->x = (int16_t)x;
+    it->y = (int16_t)y;
+    it->size = (uint8_t)size;
+    it->icon = (int8_t)icon;
+    it->s[0] = 0;
+    return 1;
+}
+
+/* Classic layout: one row of 24 px */
+static void txt_line(int row, uint32_t fg, const char *s)
+{
+    if (row < 0 || row >= TXT_ROWS) return;
+    if (theme_has_font())
+        txt_at(FONT_X, TXT_Y + row * BFONT_HEIGHT + (BFONT_HEIGHT - FONT_SIZE) / 2, FONT_SIZE, fg, s);
+    else
+        txt_at(68, TXT_Y + row * BFONT_HEIGHT, 12, fg, s);
+}
+
+/* Word-wrap s into at most n lines of cols characters; returns the count. */
+static int wrap(const char *s, int cols, char out[][52], int n)
+{
+    int lines = 0;
+    while (*s && lines < n)
+    {
+        int len = (int)strlen(s), cut = len;
+        while (*s == ' ') { s++; len--; }
+        if (len <= cols)
+            cut = len;
+        else
+        {
+            for (cut = cols; cut > 0 && s[cut] != ' '; cut--)
+                ;
+            if (cut == 0) cut = cols;
+        }
+        snprintf(out[lines++], 52, "%.*s", cut, s);
+        s += cut;
+    }
+    return lines;
+}
+
+static void txt_upload(void)
+{
+    if (!theme_has_font())
+        pvr_txr_load(g_txt_pix, g_txt_tex, TXT_W * TXT_H * 2);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Drawing                                                                */
+/* ---------------------------------------------------------------------- */
+
+static void quad(pvr_ptr_t tex, int tw, int th, int list, float x0, float y0,
+                 float x1, float y1, float u1, float v1, uint32_t argb, float z)
+{
+    pvr_poly_cxt_t cxt;
+    pvr_poly_hdr_t hdr;
+    pvr_vertex_t v;
+
+    if (tex)
+    {
+        pvr_poly_cxt_txr(&cxt, list, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                         tw, th, tex, PVR_FILTER_NEAREST);
+        cxt.txr.env = PVR_TXRENV_REPLACE;
+    }
+    else
+        pvr_poly_cxt_col(&cxt, list);
+    if (list == PVR_LIST_TR_POLY)
+        cxt.gen.alpha = PVR_ALPHA_ENABLE;
+    pvr_poly_compile(&hdr, &cxt);
+    pvr_prim(&hdr, sizeof hdr);
+
+    v.argb = argb;
+    v.oargb = 0;
+    v.z = z;
+
+    v.flags = PVR_CMD_VERTEX; v.x = x0; v.y = y0; v.u = 0.0f; v.v = 0.0f; pvr_prim(&v, sizeof v);
+    v.x = x1; v.y = y0; v.u = u1; v.v = 0.0f; pvr_prim(&v, sizeof v);
+    v.x = x0; v.y = y1; v.u = 0.0f; v.v = v1; pvr_prim(&v, sizeof v);
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = x1; v.y = y1; v.u = u1; v.v = v1; pvr_prim(&v, sizeof v);
+}
+
+static void draw_text_layer(void)
+{
+    pvr_poly_cxt_t cxt;
+    pvr_poly_hdr_t hdr;
+    pvr_vertex_t v;
+    int i;
+
+    if (g_bar_y >= 0)       /* highlight bar behind the selected list row */
+        quad(0, 0, 0, PVR_LIST_TR_POLY, g_theme.bar_x, g_bar_y - 1, g_theme.bar_x + g_theme.bar_w,
+             g_bar_y + g_theme.list.row_h + 1, 0, 0, g_theme.bar, 3.5f);
+
+    for (i = 0; i < g_nitems; i++)  /* icons: one polygon each */
+        if (g_items[i].icon >= 0)
+            theme_draw_icon(g_items[i].icon, g_items[i].x, g_items[i].y, g_items[i].size, 3.8f);
+
+    if (theme_has_font())
+    {
+        theme_text_begin(4.0f);
+        for (i = 0; i < g_nitems; i++)
+            if (g_items[i].icon < 0)
+                theme_text(g_items[i].x, g_items[i].y, g_items[i].size, g_items[i].argb, g_items[i].s);
+        return;
+    }
+
+    /* The bfont texture is drawn additively, so its black background adds nothing. */
+    pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                     TXT_W, TXT_H, g_txt_tex, PVR_FILTER_NEAREST);
+    cxt.gen.alpha = PVR_ALPHA_ENABLE;
+    cxt.blend.src = PVR_BLEND_ONE;
+    cxt.blend.dst = PVR_BLEND_ONE;
+    cxt.txr.env = PVR_TXRENV_MODULATE;
+    pvr_poly_compile(&hdr, &cxt);
+    pvr_prim(&hdr, sizeof hdr);
+
+    v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = 4.0f;
+    v.flags = PVR_CMD_VERTEX; v.x = 64; v.y = TXT_Y; v.u = 0; v.v = 0; pvr_prim(&v, sizeof v);
+    v.x = 64 + TXT_W; v.u = 1; pvr_prim(&v, sizeof v);
+    v.x = 64; v.y = TXT_Y + TXT_H; v.u = 0; v.v = 1; pvr_prim(&v, sizeof v);
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = 64 + TXT_W; v.u = 1; pvr_prim(&v, sizeof v);
+}
+
+static uint16_t rgb565(int r, int g, int b)
+{
+    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+
+static void update_lcd_texture(void)
+{
+    int x, y;
+    /* pixel colours: THEME.INI [colors] lcd_on / lcd_off (defaults A4B49C / 222C3A) */
+    int on_r = (g_theme.lcd_on >> 16) & 0xFF, on_g = (g_theme.lcd_on >> 8) & 0xFF, on_b = g_theme.lcd_on & 0xFF;
+    int off_r = (g_theme.lcd_off >> 16) & 0xFF, off_g = (g_theme.lcd_off >> 8) & 0xFF, off_b = g_theme.lcd_off & 0xFF;
+    vmue_get_lcd(&g_vmu, g_lcd_bits);
+    for (y = 0; y < VMUE_LCD_H; y++)
+        for (x = 0; x < VMUE_LCD_W; x++)
+        {
+            int on = (g_lcd_bits[y * 6 + (x >> 3)] >> (7 - (x & 7))) & 1;
+            uint8_t *l = &g_level[y * VMUE_LCD_W + x];
+            int t = on ? 255 : 0;
+            int lv = (*l * PERSIST + t * (256 - PERSIST)) >> 8;
+            if (on && lv < 255 && t - lv < 4) lv = 255;
+            *l = (uint8_t)lv;
+            g_lcd_pix[y * 64 + x] = rgb565(off_r + ((on_r - off_r) * lv) / 255,
+                                           off_g + ((on_g - off_g) * lv) / 255,
+                                           off_b + ((on_b - off_b) * lv) / 255);
+        }
+    pvr_txr_load(g_lcd_pix, g_lcd_tex, sizeof g_lcd_pix);
+}
+
+/*
+ * VMU status icons, as on the VMU's own screen under the dot matrix: file,
+ * game, clock, flash (vmue_get_icons). Drawn in a strip under the emulated
+ * screen, on the screen's background colour: lit icons in the pixel colour,
+ * unlit ones as a faint tint (THEME.INI [icons]: show, size, gap).
+ */
+static const char *const g_vmu_icon_art[4][16] = {
+    {   /* file */
+        "..##########....", "..#........##...", "..#........#.#..", "..#........####.",
+        "..#...........#.", "..#.#######...#.", "..#...........#.", "..#.#######...#.",
+        "..#...........#.", "..#.#######...#.", "..#...........#.", "..#.#####.....#.",
+        "..#...........#.", "..#...........#.", "..#############.", "................" },
+    {   /* game */
+        ".##############.", ".#............#.", ".#......#.....#.", ".#.....###....#.",
+        ".#....#####...#.", ".#...#######..#.", ".#..#########.#.", ".#..#########.#.",
+        ".#...##.#.##..#.", ".#......#.....#.", ".#.....###....#.", ".#............#.",
+        ".#............#.", ".##############.", "................", "................" },
+    {   /* clock */
+        ".....######.....", "...##......##...", "..#....#.....#..", ".#.....#......#.",
+        ".#.....#......#.", "#......#.......#", "#......#.......#", "#......####....#",
+        "#..............#", "#..............#", ".#............#.", ".#............#.",
+        "..#..........#..", "...##......##...", ".....######.....", "................" },
+    {   /* flash */
+        ".........####...", "........####....", ".......####.....", "......####......",
+        ".....####.......", "....##########..", "...##########...", ".......####.....",
+        "......####......", ".....####.......", "....####........", "...###..........",
+        "..##............", ".#..............", "................", "................" },
+};
+static const vmue_u8 g_vmu_icon_bit[4] = { VMUE_ICON_FILE, VMUE_ICON_GAME, VMUE_ICON_CLOCK, VMUE_ICON_FLASH };
+
+static pvr_ptr_t  g_icons_tex;
+static uint16_t   g_icons_pix[64 * 16] __attribute__((aligned(32)));
+static int        g_icons_state = -1;      /* last mask uploaded, -1 = none */
+static int        g_strip;                 /* icon strip height (gap + size), 0 = hidden */
+
+static uint16_t argb_to_565(uint32_t c, uint32_t d, int mix)   /* mix/255 of d over c */
+{
+    int r = (int)((c >> 16) & 0xFF), g = (int)((c >> 8) & 0xFF), b = (int)(c & 0xFF);
+    r += (((int)((d >> 16) & 0xFF) - r) * mix) / 255;
+    g += (((int)((d >> 8) & 0xFF) - g) * mix) / 255;
+    b += (((int)(d & 0xFF) - b) * mix) / 255;
+    return rgb565(r, g, b);
+}
+
+static void update_icons_texture(void)
+{
+    int state = vmue_get_icons(&g_vmu), i, x, y;
+    uint16_t bg = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, 0);
+    uint16_t on = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, 255);
+    uint16_t off = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, 40);
+
+    if (!g_strip || state == g_icons_state)
+        return;
+    g_icons_state = state;
+    if (!g_icons_tex)
+        g_icons_tex = pvr_mem_malloc(sizeof g_icons_pix);
+    for (i = 0; i < 4; i++)
+        for (y = 0; y < 16; y++)
+            for (x = 0; x < 16; x++)
+                g_icons_pix[y * 64 + i * 16 + x] = g_vmu_icon_art[i][y][x] == '#'
+                    ? ((state & g_vmu_icon_bit[i]) ? on : off) : bg;
+    pvr_txr_load(g_icons_pix, g_icons_tex, sizeof g_icons_pix);
+}
+
+/* The strip (opaque list): background under the screen, then the 4 icons
+   spread over the screen's width. */
+static void draw_icons_strip(void)
+{
+    float w = VMUE_LCD_W * LCD_SCALE, y0 = LCD_Y + VMUE_LCD_H * LCD_SCALE;
+    float sz = (float)g_theme.icons_size;
+    int i;
+    if (!g_strip || !g_icons_tex)
+        return;
+    quad(0, 0, 0, PVR_LIST_OP_POLY, LCD_X, y0, LCD_X + w, y0 + g_strip, 0, 0, g_theme.lcd_off, 3.0f);
+    for (i = 0; i < 4; i++)
+    {
+        float cx = LCD_X + w * (2 * i + 1) / 8.0f, iy = y0 + g_strip - sz;
+        pvr_poly_cxt_t cxt;
+        pvr_poly_hdr_t hdr;
+        pvr_vertex_t v;
+        pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                         64, 16, g_icons_tex, PVR_FILTER_NEAREST);
+        cxt.txr.env = PVR_TXRENV_REPLACE;
+        pvr_poly_compile(&hdr, &cxt);
+        pvr_prim(&hdr, sizeof hdr);
+        v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = 3.5f;
+        v.flags = PVR_CMD_VERTEX;     v.x = cx - sz / 2; v.y = iy;      v.u = i / 4.0f;       v.v = 0; pvr_prim(&v, sizeof v);
+        v.x = cx + sz / 2; v.u = (i + 1) / 4.0f;                                                   pvr_prim(&v, sizeof v);
+        v.x = cx - sz / 2; v.y = iy + sz; v.u = i / 4.0f; v.v = 1;                                 pvr_prim(&v, sizeof v);
+        v.flags = PVR_CMD_VERTEX_EOL; v.x = cx + sz / 2; v.u = (i + 1) / 4.0f;                     pvr_prim(&v, sizeof v);
+    }
+}
+
+/*
+ * Show a 48x32 picture on the VMU in the first slot of every controller
+ * (A1, B1, C1, D1). Each port remembers what it was last sent, so a VMU
+ * plugged in later gets the picture too, and unchanged ports cost nothing.
+ */
+static void send_to_vmus(const uint8_t bits[VMUE_LCD_BYTES], int force)
+{
+    uint8_t rot[VMUE_LCD_BYTES];
+    int i, port;
+
+    /* A VMU sits upside down in the controller: rotate 180 degrees
+     * (reverse the byte order and the bits in each byte). */
+    for (i = 0; i < VMUE_LCD_BYTES; i++)
+    {
+        uint8_t b = bits[i];
+        b = (uint8_t)(((b & 0xF0) >> 4) | ((b & 0x0F) << 4));
+        b = (uint8_t)(((b & 0xCC) >> 2) | ((b & 0x33) << 2));
+        b = (uint8_t)(((b & 0xAA) >> 1) | ((b & 0x55) << 1));
+        rot[VMUE_LCD_BYTES - 1 - i] = b;
+    }
+    for (port = 0; port < 4; port++)
+    {
+        maple_device_t *dev = maple_enum_dev(port, 1);
+        if (!dev || !(dev->info.functions & MAPLE_FUNC_LCD))
+        {
+            g_sent_ok[port] = 0;            /* resend when one is plugged in */
+            continue;
+        }
+        if (!force && g_sent_ok[port] && memcmp(g_sent_bits[port], bits, VMUE_LCD_BYTES) == 0)
+            continue;
+        g_sent_ok[port] = vmu_draw_lcd(dev, rot) == MAPLE_EOK;
+        if (g_sent_ok[port])
+            memcpy(g_sent_bits[port], bits, VMUE_LCD_BYTES);
+    }
+}
+
+/* Mirror the emulated LCD, at most ~20 times/s. */
+static void mirror_to_real_vmu(void)
+{
+    uint64_t now = timer_ms_gettime64();
+    if (now - g_last_vmu_send < 50)
+        return;
+    g_last_vmu_send = now;
+    send_to_vmus(g_lcd_bits, 0);
+}
+
+/* Blank every VMU screen (leaving a program, leaving PotatoDC). */
+static void clear_real_vmus(void)
+{
+    static const uint8_t blank[VMUE_LCD_BYTES];
+    send_to_vmus(blank, 1);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Audio                                                                  */
+/* ---------------------------------------------------------------------- */
+
+static void *audio_cb(snd_stream_hnd_t hnd, int bytes_req, int *bytes_got)
+{
+    int want = bytes_req / 2, n = 0;
+    (void)hnd;
+    if (want > (int)(sizeof g_abuf / 2))
+        want = sizeof g_abuf / 2;
+    if (g_playing)
+        n = (int)vmue_audio_read(&g_vmu, g_abuf, (vmue_u32)want);
+    if (g_muted)
+        n = 0;                              /* drained anyway, so unmuting stays in sync */
+    if (n < want)
+        memset(g_abuf + n, 0, (size_t)(want - n) * 2);
+    if (g_beep_len)                         /* end-of-copy beep */
+    {
+        int i;
+        for (i = 0; i < want && g_beep_pos < g_beep_len; i++)
+        {
+            int s = g_abuf[i] + g_beep[g_beep_pos++];
+            g_abuf[i] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
+        }
+        if (g_beep_pos >= g_beep_len)
+            g_beep_len = 0;
+    }
+    *bytes_got = want * 2;
+    return g_abuf;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Copy to a real VMU                                                     */
+/* ---------------------------------------------------------------------- */
+/*
+ * plan_copy() only reads the memory card and decides whether the file fits;
+ * nothing is written until the user confirms and do_copy() runs.
+ *
+ * Game files need the contiguous blocks 0..n-1 (the BIOS runs them straight
+ * from flash) and a VMU holds a single game. Data files go anywhere.
+ */
+
+#define VMU_GAME_MAX_BLOCKS 128     /* a game must fit flash bank 0 (64 KB) */
+#define VMU_DIR_ENTRIES_PER_BLOCK (VMU_BLOCK_SIZE / (int)sizeof(vmu_dir_t))
+
+typedef struct
+{
+    int             ok;             /* 1 = can be written */
+    maple_device_t *dev;
+    char            where[3];       /* "A1" */
+    char            fname[VMU_FILENAME_SIZE + 1];
+    int             game;
+    int             nocopy;
+    int             fixed_type;     /* VMI said data, file is laid out as a game */
+    int             overwrite;
+    int             blocks;
+    int             free_blocks;
+    int             meta_blocks;    /* directory + FAT blocks (progress) */
+    char            line[4][48];
+    uint8_t        *buf;            /* padded to whole blocks */
+} copy_plan;
+
+static copy_plan g_copy;
+static int       g_copy_screen;     /* 0 none, 1 confirm, 2 result */
+
+static void copy_free(void)
+{
+    free(g_copy.buf);
+    memset(&g_copy, 0, sizeof g_copy);
+}
+
+/* Header text: ASCII or half-width katakana (Japanese titles), and from the
+   first NUL on only padding. Needs at least one character. */
+static int header_text(const uint8_t *p, int n, int min_chars)
+{
+    int i, chars = 0, ended = 0;
+    for (i = 0; i < n; i++)
+    {
+        uint8_t c = p[i];
+        if (c == 0x00) { ended = 1; continue; }
+        if (ended && c != 0x20) return 0;
+        if ((c >= 0x20 && c <= 0x7E) || (c >= 0xA1 && c <= 0xDF)) { if (c != 0x20) chars++; }
+        else return 0;
+    }
+    return chars >= min_chars;
+}
+
+/*
+ * A game VMS starts with the interrupt vector table (jumps at $00, $03, $0B,
+ * ..., $4B) and has its header at $200; a data VMS starts with the header.
+ * Game if most vector slots hold a jump (101 of 103 files tested), or if it
+ * starts with code and has a header at $200 (small programs such as Snaky
+ * that leave most vectors empty).
+ */
+static int looks_like_game(const uint8_t *d, long n)
+{
+    int a, jumps = 0;
+    if (n < 0x280)
+        return 0;
+    for (a = 0; a <= 0x4B; a = a ? a + 8 : 3)
+    {
+        uint8_t op = d[a];
+        if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
+            jumps++;
+    }
+    if (jumps >= 8)
+        return 1;
+    return !header_text(d, 16, 4) && header_text(d + 0x200, 16, 1);   /* 4: not two stray bytes of code */
+}
+
+static maple_device_t *find_memcard(char where[3])
+{
+    int p, u;
+    for (p = 0; p < 4; p++)
+        for (u = 1; u <= 2; u++)
+        {
+            maple_device_t *dev = maple_enum_dev(p, u);
+            if (dev && (dev->info.functions & MAPLE_FUNC_MEMCARD))
+            {
+                where[0] = (char)('A' + p);
+                where[1] = (char)('0' + u);
+                where[2] = 0;
+                return dev;
+            }
+        }
+    return NULL;
+}
+
+static void plan_copy(const vms_file *f)
+{
+    copy_plan *c = &g_copy;
+    uint8_t *vms = NULL, *vmi = NULL;
+    long vms_n, vmi_n;
+    char vmi_path[256];
+    vmu_root_t root;
+    uint16_t *fat = NULL;
+    vmu_dir_t *ents = NULL;
+    int nents = 0, i, mode = 0, replaced_blocks = 0, used_entries;
+    vmue_dci_info dci;
+
+    copy_free();
+    snprintf(c->line[0], sizeof c->line[0], "%s", f->desc);
+
+    vms_n = load_program(f->path, &vms, &dci);
+    if (vms_n <= 0) { strcpy(c->line[1], "Cannot read the file."); goto out; }
+
+    /* VMI: VMU file name (12 chars at $58) and mode ($64: bit 0 no copy, bit 1 game);
+       a DCI carries the same in its directory entry */
+    vmi_n = -1;
+    if (!dci.type)
+    {
+        vmi_path_of(f->path, vmi_path, sizeof vmi_path);
+        vmi_n = load_file(vmi_path, &vmi);
+    }
+    if (dci.type)
+    {
+        memcpy(c->fname, dci.name, VMU_FILENAME_SIZE);
+        mode = (dci.type == 0xCC ? 2 : 0) | (dci.copy_protect == 0xFF ? 1 : 0);
+    }
+    else if (vmi_n >= 0x6C)
+    {
+        memcpy(c->fname, vmi + 0x58, VMU_FILENAME_SIZE);
+        mode = vmi[0x64] | (vmi[0x65] << 8);
+    }
+    else
+    {
+        /* No VMI: name from the file name, type from the layout */
+        for (i = 0; i < VMU_FILENAME_SIZE && f->name[i] && f->name[i] != '.'; i++)
+            c->fname[i] = (char)toupper((unsigned char)f->name[i]);
+        mode = looks_like_game(vms, vms_n) ? 2 : 0;
+    }
+    c->fname[VMU_FILENAME_SIZE] = 0;
+    c->game = (mode & 2) != 0;
+    c->nocopy = (mode & 1) != 0;
+    if (!c->game && looks_like_game(vms, vms_n))
+    {
+        c->game = 1;
+        c->fixed_type = 1;
+    }
+    c->blocks = (int)((vms_n + VMU_BLOCK_SIZE - 1) / VMU_BLOCK_SIZE);
+
+    c->buf = (uint8_t *)calloc((size_t)c->blocks, VMU_BLOCK_SIZE);
+    if (!c->buf) { strcpy(c->line[1], "Out of memory."); goto out; }
+    memcpy(c->buf, vms, (size_t)vms_n);
+
+    snprintf(c->line[1], sizeof c->line[1], "%.12s  %.4s, %d block%.1s%.16s", c->fname,
+             c->game ? "game" : "data", c->blocks, c->blocks > 1 ? "s" : "",
+             c->fixed_type ? " (VMI said data)" : "");
+
+    if (c->game && c->blocks > VMU_GAME_MAX_BLOCKS)
+    {
+        snprintf(c->line[2], sizeof c->line[2], "Too big for a VMU game (max %d).", VMU_GAME_MAX_BLOCKS);
+        goto out;
+    }
+
+    c->dev = find_memcard(c->where);
+    if (!c->dev) { strcpy(c->line[2], "No VMU / memory card found."); goto out; }
+
+    if (vmufs_root_read(c->dev, &root) < 0)
+    {
+        snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: cannot read it.", c->where);
+        goto out;
+    }
+    for (i = 0; i < 16; i++)
+        if (root.magic[i] != 0x55)
+        {
+            snprintf(c->line[2], sizeof c->line[2], "VMU %.2s is not formatted.", c->where);
+            goto out;
+        }
+
+    fat = (uint16_t *)malloc((size_t)root.fat_size * VMU_BLOCK_SIZE);
+    if (!fat || vmufs_fat_read(c->dev, &root, fat) < 0)
+    {
+        snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: cannot read the FAT.", c->where);
+        goto out;
+    }
+    if (vmufs_readdir(c->dev, &ents, &nents) < 0)
+    {
+        ents = NULL;
+        nents = 0;
+    }
+
+    /* Existing files: same name (replace it) or another game (refuse) */
+    used_entries = 0;
+    for (i = 0; i < nents; i++)
+    {
+        if (ents[i].filetype == 0)
+            continue;
+        used_entries++;
+        if (strncmp(ents[i].filename, c->fname, VMU_FILENAME_SIZE) == 0)
+        {
+            if ((ents[i].filetype == 0xCC) != c->game)
+            {
+                snprintf(c->line[2], sizeof c->line[2], "%.12s exists with another type.", c->fname);
+                goto out;
+            }
+            c->overwrite = 1;
+            replaced_blocks = ents[i].filesize;
+        }
+        else if (c->game && ents[i].filetype == 0xCC)
+        {
+            snprintf(c->line[2], sizeof c->line[2], "VMU %.2s already has a game:", c->where);
+            snprintf(c->line[3], sizeof c->line[3], "%.12s. Delete it first.", ents[i].filename);
+            goto out;
+        }
+    }
+
+    c->free_blocks = vmufs_fat_free(&root, fat);
+    c->meta_blocks = root.dir_size + root.fat_size;
+    if (!c->overwrite && used_entries >= root.dir_size * VMU_DIR_ENTRIES_PER_BLOCK)
+    {
+        snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: directory is full.", c->where);
+        goto out;
+    }
+
+    if (c->game)
+    {
+        /* Blocks 0..n-1 must be free (or belong to the game being replaced,
+           which always starts at block 0). */
+        for (i = 0; i < c->blocks; i++)
+            if (fat[i] != VMU_FAT_UNALLOCATED && !(c->overwrite && i < replaced_blocks))
+            {
+                snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: block %d is used by", c->where, i);
+                strcpy(c->line[3], "a save file; a game needs 0-n free.");
+                goto out;
+            }
+    }
+    else if (c->free_blocks + replaced_blocks < c->blocks)
+    {
+        snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: %d blocks free, need %d.",
+                 c->where, c->free_blocks + replaced_blocks, c->blocks);
+        goto out;
+    }
+
+    snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: %d blocks free.", c->where, c->free_blocks);
+    strcpy(c->line[3], c->overwrite ? "Replaces the file already there." : "");
+    c->ok = 1;
+
+out:
+    free(vms);
+    free(vmi);
+    free(fat);
+    free(ents);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Copy progress and beep                                                 */
+/* ---------------------------------------------------------------------- */
+/*
+ * vmufs_write() / vmufs_read() write and read the whole file in one call
+ * (several seconds on a real VMU). The link wraps KOS' vmu_block_write() and
+ * vmu_block_read() (-Wl,--wrap, see the Makefile): while a copy runs, each
+ * 512-byte block moves the progress on and draws a frame, so the screen
+ * shows the percentage instead of looking frozen.
+ */
+
+static int        g_prog_active;     /* a copy is running */
+static int        g_prog_done, g_prog_total, g_prog_verify;
+static uint64_t   g_prog_last;
+
+static void render_frame(void);
+static void redraw(void);
+
+static int progress_pct(void)
+{
+    int pct = g_prog_total ? g_prog_done * 100 / g_prog_total : 0;
+    return pct > 99 ? 99 : pct;
+}
+
+static void progress_step(void)
+{
+    uint64_t now;
+    if (!g_prog_active)
+        return;
+    g_prog_done++;
+    now = timer_ms_gettime64();
+    if (now - g_prog_last < 33)            /* about 30 updates per second at most */
+        return;
+    g_prog_last = now;
+    snprintf(g_copy.line[2], sizeof g_copy.line[2], "%s... %d%%",
+             g_prog_verify ? "Verifying" : "Writing", progress_pct());
+    strcpy(g_copy.line[3], "Do not remove the VMU.");
+    redraw();
+    render_frame();
+}
+
+int __real_vmu_block_write(maple_device_t *dev, uint16_t blocknum, const uint8_t *buffer);
+int __real_vmu_block_read(maple_device_t *dev, uint16_t blocknum, uint8_t *buffer);
+
+int __wrap_vmu_block_write(maple_device_t *dev, uint16_t blocknum, const uint8_t *buffer)
+{
+    int rv = __real_vmu_block_write(dev, blocknum, buffer);
+    progress_step();
+    return rv;
+}
+
+int __wrap_vmu_block_read(maple_device_t *dev, uint16_t blocknum, uint8_t *buffer)
+{
+    int rv = __real_vmu_block_read(dev, blocknum, buffer);
+    progress_step();
+    return rv;
+}
+
+/* Progress bar under the copy text (TR list) */
+static void draw_progress_bar(void)
+{
+    float x0, x1, y, fill;
+    float h = 12;
+    if (!g_prog_active)
+        return;
+    if (g_panels) { x0 = g_theme.prog_x; x1 = x0 + g_theme.prog_w; y = g_theme.prog_y; h = g_theme.prog_h; }
+    else          { x0 = 68;  x1 = 572; y = TXT_Y + 8 * BFONT_HEIGHT; }
+    fill = x0 + (x1 - x0) * progress_pct() / 100.0f;
+    quad(0, 0, 0, PVR_LIST_TR_POLY, x0, y, x1, y + h, 0, 0, 0x80000000, 3.6f);
+    if (fill > x0)
+        quad(0, 0, 0, PVR_LIST_TR_POLY, x0, y, fill, y + h, 0, 0, 0xFF60D060, 3.7f);
+}
+
+/*
+ * End-of-copy beep, mixed into the sound stream by audio_cb(): two rising
+ * notes when the copy is verified, one low note when it failed. Played even
+ * with the emulator sound off (it is the menu's feedback, not the VMU's).
+ */
+
+static void beep_tone(int *pos, int hz, int ms, int amp)
+{
+    int i, n = AUDIO_RATE * ms / 1000, fade = AUDIO_RATE / 200;     /* 5 ms fades */
+    for (i = 0; i < n && *pos < BEEP_MAX; i++, (*pos)++)
+    {
+        int env = amp;
+        if (i < fade) env = amp * i / fade;
+        if (n - i < fade) env = amp * (n - i) / fade;
+        /* square wave, softened by the fades: a VMU-like beep */
+        g_beep[*pos] = (int16_t)((((i * hz * 2) / AUDIO_RATE) & 1) ? env : -env);
+    }
+}
+
+static void beep(int ok)
+{
+    int pos = 0;
+    g_beep_len = 0;                         /* stop the one playing, if any */
+    memset(g_beep, 0, sizeof g_beep);
+    if (ok)
+    {
+        beep_tone(&pos, 1047, 90, 5000);    /* C6 */
+        pos += AUDIO_RATE * 30 / 1000;      /* short gap of silence */
+        beep_tone(&pos, 1568, 150, 5000);   /* G6 */
+    }
+    else
+        beep_tone(&pos, 220, 350, 6000);
+    g_beep_pos = 0;
+    g_beep_len = pos;
+}
+
+/* One frame: sound, LCD, background, VMU screen, text. Also called while
+   the VMU is being written (progress), from the vmu_block_* wrappers. */
+static void render_frame(void)
+{
+    if (g_stream != SND_STREAM_INVALID)
+        snd_stream_poll(g_stream);
+
+    pvr_wait_ready();
+    if (g_playing)
+    {
+        update_lcd_texture();
+        update_icons_texture();
+        if (!g_copy_screen)                 /* the VMU may be busy with a copy */
+            mirror_to_real_vmu();
+    }
+    pvr_scene_begin();
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    if (!theme_draw_background(1.0f))
+        quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
+    if (g_playing && !g_copy_screen)
+    {
+        quad(0, 0, 0, PVR_LIST_OP_POLY, LCD_X - g_bezel, LCD_Y - g_bezel,
+             LCD_X + VMUE_LCD_W * LCD_SCALE + g_bezel, LCD_Y + VMUE_LCD_H * LCD_SCALE + g_strip + g_bezel,
+             0, 0, g_bezel_argb, 2.0f);
+        draw_icons_strip();
+        quad(g_lcd_tex, 64, 32, PVR_LIST_OP_POLY, LCD_X, LCD_Y,
+             LCD_X + VMUE_LCD_W * LCD_SCALE, LCD_Y + VMUE_LCD_H * LCD_SCALE,
+             48.0f / 64.0f, 1.0f, 0xFFFFFFFF, 3.0f);
+    }
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    draw_progress_bar();
+    draw_text_layer();
+    pvr_list_finish();
+    pvr_scene_finish();
+}
+
+static void do_copy(void)
+{
+    copy_plan *c = &g_copy;
+    int flags = (c->game ? VMUFS_VMUGAME : 0) | (c->nocopy ? VMUFS_NOCOPY : 0)
+              | (c->overwrite ? VMUFS_OVERWRITE : 0);
+    int rv, size = c->blocks * VMU_BLOCK_SIZE, outsize = 0;
+    void *back = NULL;
+
+    c->ok = 0;
+    /* Block transfers: each call reads the root, directory and FAT first;
+       the write then writes the data, the directory and the FAT; the check
+       reads the data back. */
+    g_prog_total = 2 * c->blocks + 2 * c->meta_blocks + 4;   /* 188 for noice (78 blocks) in Flycast */
+    g_prog_done = 0;
+    g_prog_verify = 0;
+    g_prog_last = 0;
+    g_prog_active = 1;
+    rv = vmufs_write(c->dev, c->fname, c->buf, size, flags);
+    if (rv < 0)
+    {
+        g_prog_active = 0;
+        snprintf(c->line[2], sizeof c->line[2], "Write failed (error %d).", rv);
+        strcpy(c->line[3], "");
+        beep(0);
+        return;
+    }
+    /* Read it back to be sure */
+    g_prog_verify = 1;
+    rv = vmufs_read(c->dev, c->fname, &back, &outsize);
+    g_prog_active = 0;
+    if (rv < 0 || outsize < size
+        || memcmp(back, c->buf, (size_t)size) != 0)
+    {
+        strcpy(c->line[2], "Written, but the read-back differs!");
+        strcpy(c->line[3], "");
+    }
+    else
+    {
+        snprintf(c->line[2], sizeof c->line[2], "Copied to VMU %.2s and verified.", c->where);
+        strcpy(c->line[3], c->game ? "Start it from the VMU's game mode." : "");
+        c->ok = 1;
+    }
+    printf("copy: %d block transfers (estimate %d)\n", g_prog_done, g_prog_total);
+    beep(c->ok);
+    free(back);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Screens                                                                */
+/* ---------------------------------------------------------------------- */
+
+#define GREY   rgb565(120, 120, 120)
+#define LIGHT  rgb565(200, 200, 200)
+#define YELLOW rgb565(255, 230, 120)
+#define RED    rgb565(255, 120, 120)
+
+static void draw_copy_text(void)
+{
+    int i;
+    txt_clear();
+    txt_line(0, 0xFFFF, g_copy_screen == 1 ? "Copy to VMU" : "Copy to VMU: done");
+    for (i = 0; i < 4; i++)
+        txt_line(2 + i, i < 2 ? 0xFFFF : g_prog_active ? YELLOW : g_copy.ok ? 0x07E0 : 0xF800 | 0x0200, g_copy.line[i]);
+    if (g_prog_active)
+        txt_line(15, 0xFFFF, "Please wait...");
+    else if (g_copy_screen == 1 && g_copy.ok)
+        txt_line(15, 0xFFFF, "A: write   B: cancel");
+    else
+        txt_line(15, 0xFFFF, "B: back");
+    txt_upload();
+}
+
+static void draw_browser_text(void)
+{
+    int i;
+    char line[80];
+    const vms_file *sel;
+    size_t n = strlen(g_cwd);
+
+    txt_clear();
+    txt_line(0, 0xFFFF, "PotatoDC - VMU Emulator");
+    /* path, cut on the left to fit 40 columns */
+    snprintf(line, sizeof line, "%s", !g_cwd[0] ? "Choose a device" : n > 40 ? g_cwd + n - 40 : g_cwd);
+    txt_line(1, GREY, line);
+
+    if (g_nent == 0)
+        txt_line(LIST_ROW, RED, g_cwd[0] ? "No .VMS file here." : "No device found.");
+    for (i = 0; i < LIST_ROWS && g_top + i < g_nent; i++)
+    {
+        const dir_entry *e = &g_ent[g_top + i];
+        int cur = g_top + i == g_sel;
+        snprintf(line, sizeof line, "%c %s%.36s", cur ? '>' : ' ', e->dir && strcmp(e->name, "..") && g_cwd[0] ? "/" : "", e->name);
+        txt_line(LIST_ROW + i, cur ? YELLOW : e->dir ? LIGHT : 0xFFFF, line);
+    }
+
+    sel = selected_file();
+    if (sel)
+        txt_line(13, YELLOW, sel->desc);
+    txt_line(14, GREY, sel ? "A: start  Y: copy to VMU  B: back" : "A: open  B: back");
+    snprintf(line, sizeof line, "X: sound %s  START: exit to %s", g_muted ? "off" : "on", exit_target_name());
+    txt_line(15, GREY, line);
+    txt_upload();
+}
+
+static void draw_play_text(void)
+{
+    char line[80];
+    txt_clear();
+    txt_line(13, 0xFFFF, g_cur.desc);
+    txt_line(14, GREY, "A/B: A/B  X: MODE  Y: SLEEP");
+    if (g_standalone)
+        snprintf(line, sizeof line, "L: sound %s  R: copy to VMU  START: exit", g_muted ? "off" : "on");
+    else
+        snprintf(line, sizeof line, "L: sound %s  START: back to the list", g_muted ? "off" : "on");
+    txt_line(15, GREY, line);
+    txt_upload();
+}
+
+/* ---- Theme layout (BKGND + FONT): positions from THEME.INI ------------- */
+
+typedef struct
+{
+    int         icon;               /* ICON_*, or -1 */
+    const char *key;                /* text shown when the theme has no icon */
+    const char *label;
+} help_item;
+
+/* Help bar: icon + label for each item, left to right from [help] x, y. */
+static void help_bar(const help_item *items, int n)
+{
+    const theme_box *h = &g_theme.help;
+    int x = h->x, i, isz = g_theme.help_icon;
+    int ty = h->y + (isz - h->size) / 2;            /* text centred on the icons */
+    for (i = 0; i < n; i++)
+    {
+        if (items[i].icon >= 0 && icon_at(items[i].icon, x, h->y, isz))
+            x += isz + 4;
+        else
+        {
+            char k[16];
+            snprintf(k, sizeof k, "%s:", items[i].key);
+            txt_argb(x, ty, h->size, g_theme.highlight, k);
+            x += (int)strlen(k) * h->size;
+        }
+        txt_argb(x, ty, h->size, g_theme.light, items[i].label);
+        x += (int)strlen(items[i].label) * h->size + g_theme.help_gap;
+    }
+}
+
+static void panel_sound_exit(int show_exit)
+{
+    const theme_box *b = &g_theme.info;
+    txt_box(b, 0, g_theme.dim, g_playing ? "L:Sound" : "X:Sound");
+    txt_box(b, 1, g_theme.highlight, g_muted ? "off" : "on");
+    if (show_exit && b->lines >= 5)
+    {
+        txt_box(b, 3, g_theme.dim, "Exit to:");
+        txt_box(b, 4, g_theme.highlight, exit_target_name());
+    }
+}
+
+static void panel_description(const char *desc, int max_lines)
+{
+    char lines[6][52];
+    const theme_box *b = &g_theme.desc;
+    int i, n = wrap(desc, b->cols, lines, max_lines < 6 ? max_lines : 6);
+    for (i = 0; i < n; i++)
+        txt_box(b, i, g_theme.text, lines[i]);
+}
+
+static void panel_browser(void)
+{
+    static const help_item help_file[] = {
+        { ICON_A, "A", "Start" }, { ICON_B, "B", "Back" }, { ICON_Y, "Y", "Copy" },
+        { ICON_X, "X", "Sound" }, { ICON_START, "START", "Exit" } };
+    static const help_item help_dir[] = {
+        { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "Open" }, { ICON_B, "B", "Back" },
+        { ICON_X, "X", "Sound" }, { ICON_START, "START", "Exit" } };
+    const theme_box *l = &g_theme.list, *d = &g_theme.desc;
+    char line[80];
+    const vms_file *sel;
+    size_t n = strlen(g_cwd);
+    int i, cols = g_theme.title.cols;
+
+    txt_box(&g_theme.title, 0, g_theme.text,
+            !g_cwd[0] ? "PotatoDC - choose a device" : (int)n > cols ? g_cwd + n - cols : g_cwd);
+
+    if (g_nent == 0)
+        txt_box(l, 0, g_theme.error, g_cwd[0] ? "No .VMS file here." : "No device found.");
+    for (i = 0; i < LIST_ROWS && g_top + i < g_nent; i++)
+    {
+        const dir_entry *e = &g_ent[g_top + i];
+        int cur = g_top + i == g_sel;
+        snprintf(line, sizeof line, "%s%s", e->dir && strcmp(e->name, "..") && g_cwd[0] ? "/" : "", e->name);
+        if (cur)
+        {
+            g_bar_y = l->y + i * l->row_h;
+            if (g_theme.cursor_x >= 0)
+                icon_at(ICON_CURSOR, g_theme.cursor_x, g_bar_y + (l->row_h - 16) / 2, 16);
+        }
+        txt_box(l, i, cur ? g_theme.highlight : e->dir ? g_theme.light : g_theme.text, line);
+    }
+    if (g_theme.arrows_x >= 0)                      /* more above / below */
+    {
+        if (g_top > 0)
+            icon_at(ICON_UP, g_theme.arrows_x, g_theme.arrow_up_y, 32);
+        if (g_top + LIST_ROWS < g_nent)
+            icon_at(ICON_DOWN, g_theme.arrows_x, g_theme.arrow_down_y, 32);
+    }
+
+    sel = selected_file();
+    if (sel)
+    {
+        panel_description(sel->desc, d->lines > 2 ? d->lines - 2 : 1);
+        snprintf(line, sizeof line, "File: %s", sel->name);
+        txt_box(d, d->lines - 1, g_theme.dim, line);
+    }
+    else if (g_nent > 0 && g_ent[g_sel].dir)
+        txt_box(d, 0, g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
+    panel_sound_exit(1);
+
+    if (sel) help_bar(help_file, 5);
+    else     help_bar(help_dir, 5);
+}
+
+static void panel_play(void)
+{
+    static const help_item help_alone[] = {
+        { ICON_L, "L", "Sound" }, { ICON_R, "R", "Copy to VMU" }, { ICON_START, "START", "Exit" } };
+    static const help_item help_list[] = {
+        { ICON_L, "L", "Sound" }, { ICON_START, "START", "Back to the list" } };
+    const theme_box *d = &g_theme.desc;
+    char line[80];
+
+    txt_box(&g_theme.title, 0, g_theme.text, g_cur.desc);
+    txt_box(d, 0, g_theme.light, "D-pad, A, B: VMU buttons");
+    txt_box(d, 1, g_theme.light, "X: MODE     Y: SLEEP");
+    if (d->lines >= 5)
+        txt_box(d, d->lines - 2, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
+    snprintf(line, sizeof line, "File: %s", g_cur.name);
+    txt_box(d, d->lines - 1, g_theme.dim, line);
+    panel_sound_exit(g_standalone);
+    if (g_standalone) help_bar(help_alone, 3);
+    else              help_bar(help_list, 2);
+}
+
+static void panel_copy(void)
+{
+    static const help_item help_ask[]  = { { ICON_A, "A", "Write" }, { ICON_B, "B", "Cancel" } };
+    static const help_item help_back[] = { { ICON_B, "B", "Back" } };
+    static const help_item help_wait[] = { { -1, "", "Please wait..." } };
+    const theme_box *c = &g_theme.copy;
+    int i;
+
+    txt_box(&g_theme.title, 0, g_theme.text, g_copy_screen == 1 ? "Copy to VMU" : "Copy to VMU: done");
+    txt_argb(c->x, c->y, g_theme.font_size, g_theme.text, g_copy.line[0]);
+    for (i = 1; i < 4 && i < c->lines; i++)
+        txt_box(c, i, i < 2 ? g_theme.text : g_prog_active ? g_theme.highlight : g_copy.ok ? g_theme.ok : g_theme.error,
+                g_copy.line[i]);
+    if (g_prog_active)                               help_bar(help_wait, 1);
+    else if (g_copy_screen == 1 && g_copy.ok)        help_bar(help_ask, 2);
+    else                                             help_bar(help_back, 1);
+}
+
+static void redraw(void)
+{
+    if (g_panels)
+    {
+        txt_clear();
+        if (g_copy_screen)  panel_copy();
+        else if (g_playing) panel_play();
+        else                panel_browser();
+        txt_upload();
+        return;
+    }
+    if (g_copy_screen)  draw_copy_text();
+    else if (g_playing) draw_play_text();
+    else                draw_browser_text();
+}
+
+static int start_program(void)
+{
+    long n;
+    free(g_vms_data);
+    n = load_program(g_cur.path, &g_vms_data, NULL);
+    if (n < 0 || vmue_load_game(&g_vmu, g_vms_data, (vmue_u32)n) != 0)
+    {
+        printf("cannot start %s\n", g_cur.path);
+        return -1;
+    }
+    vmue_set_date(&g_vmu, 2026, 11, 15, 12, 0, 0);
+    memset(g_level, 0, sizeof g_level);
+    memset(g_sent_ok, 0, sizeof g_sent_ok);
+    g_playing = 1;
+    printf("playing %s (%s)\n", g_cur.path, g_cur.desc);
+    return 0;
+}
+
+/*
+ * Theme layout when the theme has both BKGND and FONT, classic otherwise.
+ * The VMU screen keeps its 3:2 ratio (one scale for both directions); as a
+ * fail-safe it is shrunk if it would not fit the 640x480 screen, and moved
+ * back on screen.
+ */
+static void apply_layout(void)
+{
+    float s, w, h;
+    int x, y, b;
+
+    g_panels = theme_has_background() && theme_has_font();
+    if (g_panels)
+    {
+        s = g_theme.lcd_scale;
+        x = g_theme.lcd_x;
+        y = g_theme.lcd_y;
+        b = g_theme.lcd_bezel;
+        g_list_rows = g_theme.list.lines;
+        g_bezel_argb = g_theme.bezel;
+    }
+    else
+    {
+        s = 8; x = -1; y = 64; b = 16;           /* screen + icons end at y 354 */
+        g_list_rows = 10;
+        g_bezel_argb = 0xFF303840;
+    }
+    /* status icons strip under the screen (THEME.INI [icons]; always in the
+       classic layout) */
+    g_strip = (!g_panels || g_theme.icons_show) && g_theme.icons_size > 0
+            ? g_theme.icons_gap + g_theme.icons_size : 0;
+    g_icons_state = -1;
+    if (b < 0) b = 0;
+    if (s < 1) s = 1;
+    w = VMUE_LCD_W * s + 2 * b;
+    h = VMUE_LCD_H * s + g_strip + 2 * b;
+    if (w > 640 || h > 480)
+    {
+        float k = (640.0f - 2 * b) / VMUE_LCD_W, k2 = (480.0f - 2 * b - g_strip) / VMUE_LCD_H;
+        s = k < k2 ? k : k2;
+        w = VMUE_LCD_W * s + 2 * b;
+        h = VMUE_LCD_H * s + g_strip + 2 * b;
+        printf("theme: VMU screen too big, scale reduced to %.2f\n", (double)s);
+    }
+    if (x < 0) x = (int)((640 - (w - 2 * b)) / 2);          /* x = center */
+    if (x - b < 0) x = b;
+    if (x + w - b > 640) x = (int)(640 - w + b);
+    if (y - b < 0) y = b;
+    if (y + h - b > 480) y = (int)(480 - h + b);
+    g_lcd_scale = s;
+    g_lcd_x = x;
+    g_lcd_y = y;
+    g_bezel = b;
+}
+
+/*
+ * Splash screen (normal mode only): the theme's SPLASH image, or a text
+ * title on the background, faded in from black and out again. Any button
+ * skips to the fade-out.
+ */
+#define SPLASH_FADE_MS  350
+#define SPLASH_HOLD_MS  1300
+
+static uint32_t read_pads(void);
+
+static void splash_text(void)
+{
+    static const char *const lines[] = { "VMU Emulator", "A DreamPotato rewrite", "for the Sega Dreamcast" };
+    int i;
+    txt_clear();
+    if (theme_has_font())
+    {
+        txt_argb((640 - 8 * 32) / 2, 128, 32, g_theme.text, "PotatoDC");
+        for (i = 0; i < 3; i++)
+            txt_argb((640 - (int)strlen(lines[i]) * 16) / 2, 180 + i * 24, 16, i ? g_theme.light : g_theme.highlight, lines[i]);
+    }
+    else
+    {
+        txt_at((640 - 8 * 12) / 2, 168, 12, 0xFFFF, "PotatoDC");
+        for (i = 0; i < 3; i++)
+            txt_at((640 - (int)strlen(lines[i]) * 12) / 2, 216 + i * 24, 12, i ? rgb565(200, 200, 200) : rgb565(255, 230, 120), lines[i]);
+    }
+    txt_upload();
+}
+
+static void run_splash(void)
+{
+    const int total = 2 * SPLASH_FADE_MS + SPLASH_HOLD_MS;
+    uint64_t t0 = timer_ms_gettime64();
+    uint32_t prev = read_pads();
+    int image = theme_has_splash();
+
+    if (!image)
+        splash_text();
+    for (;;)
+    {
+        int t = (int)(timer_ms_gettime64() - t0), a;
+        uint32_t btn = read_pads();
+        if ((btn & ~prev) && t < SPLASH_FADE_MS + SPLASH_HOLD_MS)
+        {
+            t0 = timer_ms_gettime64() - (SPLASH_FADE_MS + SPLASH_HOLD_MS);   /* skip to the fade-out */
+            t = SPLASH_FADE_MS + SPLASH_HOLD_MS;
+        }
+        prev = btn;
+        if (t >= total)
+            break;
+        a = t < SPLASH_FADE_MS ? t * 255 / SPLASH_FADE_MS
+          : t < SPLASH_FADE_MS + SPLASH_HOLD_MS ? 255
+          : (total - t) * 255 / SPLASH_FADE_MS;
+
+        if (g_stream != SND_STREAM_INVALID)
+            snd_stream_poll(g_stream);
+        pvr_wait_ready();
+        pvr_scene_begin();
+        pvr_list_begin(PVR_LIST_OP_POLY);
+        if (!theme_draw_splash(1.0f) && !theme_draw_background(1.0f))
+            quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
+        pvr_list_finish();
+        pvr_list_begin(PVR_LIST_TR_POLY);
+        if (!image)
+            draw_text_layer();
+        /* fade: black on top, transparent when a = 255 */
+        quad(0, 0, 0, PVR_LIST_TR_POLY, 0, 0, 640, 480, 0, 0, (uint32_t)(255 - a) << 24, 9.0f);
+        pvr_list_finish();
+        pvr_scene_finish();
+    }
+}
+
+static void leave(void)
+{
+    clear_real_vmus();
+    if (g_stream != SND_STREAM_INVALID)
+    {
+        snd_stream_stop(g_stream);
+        snd_stream_destroy(g_stream);
+    }
+    snd_stream_shutdown();
+    potato_exit();
+}
+
+static uint8_t map_buttons(uint32_t b)
+{
+    uint8_t m = 0;
+    if (b & CONT_DPAD_UP)    m |= VMUE_BTN_UP;
+    if (b & CONT_DPAD_DOWN)  m |= VMUE_BTN_DOWN;
+    if (b & CONT_DPAD_LEFT)  m |= VMUE_BTN_LEFT;
+    if (b & CONT_DPAD_RIGHT) m |= VMUE_BTN_RIGHT;
+    if (b & CONT_A)          m |= VMUE_BTN_A;
+    if (b & CONT_B)          m |= VMUE_BTN_B;
+    if (b & CONT_X)          m |= VMUE_BTN_MODE;
+    if (b & CONT_Y)          m |= VMUE_BTN_SLEEP;
+    return m;
+}
+
+/* The triggers are analogue: turn them into presses, with hysteresis. */
+#define TRIG_L 0x10000
+#define TRIG_R 0x20000
+static uint32_t trigger_bits(int ltrig, int rtrig)
+{
+    static uint32_t held;
+    if (ltrig > 160) held |= TRIG_L; else if (ltrig < 64) held &= ~TRIG_L;
+    if (rtrig > 160) held |= TRIG_R; else if (rtrig < 64) held &= ~TRIG_R;
+    return held;
+}
+
+/* Every controller plays: buttons are combined, triggers take the deepest. */
+static uint32_t read_pads(void)
+{
+    uint32_t btn = 0;
+    int ltrig = 0, rtrig = 0, i;
+    for (i = 0; i < 4; i++)
+    {
+        maple_device_t *cont = maple_enum_dev(i, 0);
+        cont_state_t *st;
+        if (!cont || !(cont->info.functions & MAPLE_FUNC_CONTROLLER))
+            continue;
+        st = (cont_state_t *)maple_dev_status(cont);
+        if (!st)
+            continue;
+        btn |= st->buttons;
+        if (st->ltrig > ltrig) ltrig = st->ltrig;
+        if (st->rtrig > rtrig) rtrig = st->rtrig;
+    }
+    return btn | trigger_bits(ltrig, rtrig);
+}
+
+static void browser_input(uint32_t down)
+{
+    if (down & CONT_X)
+        g_muted = !g_muted;
+    if (g_nent > 0)
+    {
+        if ((down & CONT_DPAD_UP) && g_sel > 0)            g_sel--;
+        if ((down & CONT_DPAD_DOWN) && g_sel < g_nent - 1) g_sel++;
+        if ((down & CONT_DPAD_LEFT))  g_sel = g_sel > LIST_ROWS ? g_sel - LIST_ROWS : 0;
+        if ((down & CONT_DPAD_RIGHT)) g_sel = g_sel + LIST_ROWS < g_nent ? g_sel + LIST_ROWS : g_nent - 1;
+        if (g_sel < g_top) g_top = g_sel;
+        if (g_sel >= g_top + LIST_ROWS) g_top = g_sel - LIST_ROWS + 1;
+    }
+    if ((down & CONT_A) && g_nent > 0)
+    {
+        if (open_entry(g_sel))
+            start_program();
+    }
+    else if ((down & CONT_B) && g_cwd[0])
+        go_up();
+    else if ((down & CONT_Y) && selected_file())
+    {
+        plan_copy(selected_file());
+        g_copy_screen = 1;
+    }
+    else if (down & CONT_START)
+    {
+        printf("exit: START in the browser (buttons %08lx)\n", (unsigned long)down);
+        leave();
+    }
+}
+
+int main(int argc, char **argv)
+{
+    uint32_t prev = 0;
+    uint64_t last_us, rem = 0;
+    (void)argc; (void)argv;
+
+    pvr_init_defaults();
+    fix_sound_driver();
+    snd_stream_init();
+
+    g_lcd_tex = pvr_mem_malloc(64 * 32 * 2);
+    g_txt_tex = pvr_mem_malloc(TXT_W * TXT_H * 2);
+    g_txt_pix = (uint16_t *)memalign(32, TXT_W * TXT_H * 2);
+    theme_load();
+    apply_layout();
+
+    vmue_init(&g_vmu, NULL);
+    vmue_audio_config(&g_vmu, AUDIO_RATE, 9000);
+
+    g_stream = snd_stream_alloc(audio_cb, AUDIO_BUF_BYTES);
+    if (g_stream != SND_STREAM_INVALID)
+        snd_stream_start(g_stream, AUDIO_RATE, 0);
+
+    printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast\n");
+    g_standalone = find_embedded(&g_cur);
+    if (g_standalone)
+    {
+        load_bios(0);                       /* romdisk only: never touch the disc */
+        printf("standalone: %s, exit to %s\n", g_cur.path, exit_target_name());
+        if (start_program() != 0)
+            leave();
+    }
+    else
+    {
+        storage_mount();
+        theme_load_external();              /* POTATODC folder on /sd, /cd, /pc */
+        apply_layout();
+        run_splash();
+        load_bios(1);
+        read_dir();
+    }
+    redraw();
+    last_us = timer_us_gettime64();
+
+    for (;;)
+    {
+        uint32_t btn = read_pads(), down;
+        uint64_t now;
+        int was_playing = g_playing, was_copy = g_copy_screen, was_muted = g_muted, was_sel = g_sel;
+        const dir_entry *was_ent = g_ent;
+
+        down = btn & ~prev;
+        prev = btn;
+        now = timer_us_gettime64();
+
+#ifdef AUTOCOPY
+        /* make AUTOCOPY=1 (standalone): copy after 3 s, answering A;
+           AUTOCOPY=2: only open the copy screen (nothing is written) */
+        {
+            static int frames = 0;
+            frames++;
+            if (frames == 180) down |= TRIG_R;
+#if AUTOCOPY != 2
+            if (frames == 270) down |= g_copy.ok ? CONT_A : CONT_B;
+            if (frames == 400) down |= CONT_B;
+#endif
+        }
+#endif
+#ifdef AUTOOPEN
+        /* make AUTOOPEN=1 (normal mode, test): A on /cd, then on the first file */
+        {
+            static int frames = 0;
+            frames++;
+            if (!g_playing && (frames == 120 || frames == 180))
+            {
+                if (frames == 180)
+                    while (g_sel < g_nent - 1 && g_ent[g_sel].dir) g_sel++;
+                down |= CONT_A;
+            }
+        }
+#endif
+#ifdef AUTOEXIT
+        /* make AUTOEXIT=n: leave after n seconds (tests the exit path) */
+        {
+            static uint64_t t0;
+            if (!t0) t0 = now;
+            if (now - t0 > (uint64_t)AUTOEXIT * 1000000u)
+            {
+                printf("autoexit after %u ms\n", (unsigned)((now - t0) / 1000));
+                leave();
+            }
+        }
+#endif
+
+        if (g_copy_screen)
+        {
+            if (g_copy_screen == 1 && g_copy.ok && (down & CONT_A))
+            {
+                do_copy();
+                g_copy_screen = 2;
+                printf("copy %s: %s / %s / %s\n", g_copy.fname, g_copy.line[1], g_copy.line[2], g_copy.line[3]);
+            }
+            else if (down & CONT_B)
+            {
+                if (g_copy_screen == 1)
+                    printf("copy %s refused/cancelled: %s / %s / %s\n", g_copy.fname,
+                           g_copy.line[1], g_copy.line[2], g_copy.line[3]);
+                g_copy_screen = 0;
+                copy_free();
+            }
+        }
+        else if (!g_playing)
+            browser_input(down);
+        else
+        {
+            uint64_t dt = now - last_us, q;
+            if (dt > 100000) dt = 100000;          /* after a stall, don't race to catch up */
+            q = dt * 32768 + rem;
+            rem = q % 1000000;
+            if (down & TRIG_L)
+                g_muted = !g_muted;
+            vmue_set_buttons(&g_vmu, map_buttons(btn));
+            vmue_run(&g_vmu, (vmue_u32)(q / 1000000));
+
+            if (g_standalone && (down & TRIG_R))
+            {
+                plan_copy(&g_cur);              /* emulation pauses meanwhile */
+                g_copy_screen = 1;
+            }
+            else if ((down & CONT_START) || g_vmu.status != VMUE_RUNNING)
+            {
+                if (g_vmu.status == VMUE_BAD_BIOS_CALL)
+                    printf("stopped: call to unknown BIOS address %04X\n", g_vmu.bad_call_pc);
+                if (g_standalone)
+                {
+                    printf("exit: %s\n", g_vmu.status == VMUE_RUNNING ? "START" : "the program ended");
+                    leave();
+                }
+                g_playing = 0;
+                clear_real_vmus();
+                selected_file();
+            }
+        }
+        last_us = now;
+
+        if (g_playing != was_playing || g_copy_screen != was_copy || g_muted != was_muted
+            || g_sel != was_sel || g_ent != was_ent || (!g_playing && down))
+            redraw();
+
+        render_frame();
+    }
+    return 0;
+}

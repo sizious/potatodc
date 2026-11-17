@@ -1,0 +1,143 @@
+/*
+ * platform.c - PotatoDC storage and exit paths (KallistiOS).
+ *
+ * Storage (normal mode): /cd is always there, /pc when dcload is attached;
+ * an SD card adapter (serial port) is mounted on /sd and, in builds made
+ * with IDE=1, a G1 ATA (IDE) device on /ide; first FAT partition of each.
+ *
+ * Exit, in this order:
+ *   - GinBoot, when the build embeds it (make GINBOOT=...): the Intro
+ *     Collection / Manifest disc gets its menu back without the BIOS,
+ *   - dcload, when PotatoDC was started from dcload-ip / dcload-serial,
+ *   - the BIOS menu otherwise.
+ */
+#include <kos.h>
+#include <arch/arch.h>
+#include <dc/fs_dcload.h>
+#include <dc/sd.h>
+#include <dc/g1ata.h>
+#include <fat/fs_fat.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "platform.h"
+
+static int g_sd_mounted, g_ide_mounted;
+
+void storage_mount(void)
+{
+    static kos_blockdev_t sd_dev;
+#ifdef WITH_IDE
+    static kos_blockdev_t ide_dev;
+#endif
+    uint8_t type;
+
+    fs_fat_init();
+
+#ifndef NO_SD
+    if (sd_init() == 0)
+    {
+        if (sd_blockdev_for_partition(0, &sd_dev, &type) == 0 &&
+            fs_fat_mount("/sd", &sd_dev, FS_FAT_MOUNT_READONLY) == 0)
+            g_sd_mounted = 1;
+        else
+            sd_shutdown();
+    }
+#endif
+
+#ifdef WITH_IDE
+    /* Off unless built with IDE=1: g1_ata_init() selects the IDE slave and
+       sends IDENTIFY on the GD-ROM's bus, then waits for BSY with no timeout.
+       Demul's GD-ROM never clears it (PotatoDC hung on a black screen), and
+       a stock console has no slave anyway. */
+    if (g1_ata_init() == 0)
+    {
+        if (g1_ata_blockdev_for_partition(0, 1, &ide_dev, &type) == 0 &&
+            fs_fat_mount("/ide", &ide_dev, FS_FAT_MOUNT_READONLY) == 0)
+            g_ide_mounted = 1;
+        else
+            g1_ata_shutdown();
+    }
+#endif
+    printf("storage: sd %s, ide %s, dcload %s\n", g_sd_mounted ? "yes" : "no",
+           g_ide_mounted ? "yes" : "no", dcload_type != DCLOAD_TYPE_NONE ? "yes" : "no");
+}
+
+static void storage_unmount(void)
+{
+    if (g_sd_mounted)  { fs_fat_unmount("/sd");  sd_shutdown();     g_sd_mounted = 0; }
+    if (g_ide_mounted) { fs_fat_unmount("/ide"); g1_ata_shutdown(); g_ide_mounted = 0; }
+}
+
+int storage_has_dcload(void)
+{
+    return dcload_type != DCLOAD_TYPE_NONE;
+}
+
+/* ---------------------------------------------------------------------- */
+/* GinBoot                                                                 */
+/* ---------------------------------------------------------------------- */
+
+#ifdef HAVE_GINBOOT
+/*
+ * The image is stored with every bit inverted (ginboot.o, built by the
+ * Makefile). GinBoot holds a Ginsu context, a 0x2000-byte block starting
+ * with "SNIG"; when Manifest starts PotatoDC, GINXFER.BIN searches the whole
+ * loaded binary for such a block and overwrites it. A plain copy would be
+ * damaged before PotatoDC even runs (see the exit loader README).
+ */
+extern const uint32_t ginboot_inv[], ginboot_inv_end[];
+extern const uint32_t exitgo_start[], exitgo_end[];
+
+#define GINBOOT_AREA_END 0x8C02C000u    /* GinBoot is copied to 0x8C010000.. */
+void arch_shutdown(void);           /* kernel/arch/dreamcast/kernel/init.c */
+#define P2(a) ((((uintptr_t)(a)) & 0x1FFFFFFFu) | 0xA0000000u)
+
+const char *exit_target_name(void) { return "GinBoot"; }
+
+static void launch_ginboot(void)
+{
+    size_t words = (size_t)(ginboot_inv_end - ginboot_inv);
+    size_t code = (size_t)((const uint8_t *)exitgo_end - (const uint8_t *)exitgo_start);
+    uint32_t *img = (uint32_t *)memalign(32, words * 4);
+    uint32_t *tramp = (uint32_t *)memalign(32, (code + 31) & ~31u);
+    void (*go)(const uint32_t *, uint32_t);
+    size_t i;
+
+    if (!img || !tramp || (uintptr_t)img < GINBOOT_AREA_END || (uintptr_t)tramp < GINBOOT_AREA_END
+        || words * 4 > GINBOOT_AREA_END - 0x8C010000u)
+    {
+        printf("exit: cannot place GinBoot (img %p, code %p)\n", (void *)img, (void *)tramp);
+        return;
+    }
+    for (i = 0; i < words; i++)
+        img[i] = ~ginboot_inv[i];
+    memcpy(tramp, exitgo_start, code);
+    printf("exit: starting GinBoot (%u bytes)\n", (unsigned)(words * 4));
+
+    storage_unmount();
+    arch_shutdown();                    /* KOS drivers off, interrupts off */
+    dcache_wback_range((uintptr_t)img, words * 4);
+    dcache_wback_range((uintptr_t)tramp, code);
+
+    go = (void (*)(const uint32_t *, uint32_t))P2(tramp);
+    go((const uint32_t *)P2(img), (uint32_t)words);
+}
+#else
+const char *exit_target_name(void)
+{
+    return storage_has_dcload() ? "dcload" : "BIOS";
+}
+#endif
+
+void potato_exit(void)
+{
+#ifdef HAVE_GINBOOT
+    launch_ginboot();                   /* only returns if it cannot run */
+#endif
+    storage_unmount();
+    if (storage_has_dcload())
+        arch_exit();                    /* back to dc-tool */
+    arch_menu();                        /* BIOS menu */
+}

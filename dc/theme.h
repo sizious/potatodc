@@ -1,0 +1,73 @@
+#ifndef POTATODC_THEME_H
+#define POTATODC_THEME_H
+
+#include <stdint.h>
+
+/*
+ * A theme is a folder (built into the romdisk as /rd/THEME, or a POTATODC
+ * folder on the SD card, disc or PC in normal mode) holding:
+ *   BKGND.PVR   background          FONT.PVR    bitmap font atlas
+ *   BTN_*.PVR   button icons        THEME.INI   layout and colours
+ *   SPLASH.PVR  splash screen (normal mode)
+ * See dc/themes/README.md.
+ */
+
+/* Button / list icons (BTN_A.PVR, ... in the theme folder) */
+enum
+{
+    ICON_A, ICON_B, ICON_X, ICON_Y, ICON_START, ICON_DPAD_UD, ICON_DPAD_LR,
+    ICON_L, ICON_R, ICON_CURSOR, ICON_UP, ICON_DOWN, ICON_COUNT
+};
+
+/* A text block: top-left corner, characters per line, lines, px per character */
+typedef struct
+{
+    int x, y, cols, lines, size, row_h;
+} theme_box;
+
+typedef struct
+{
+    int       font_size;                    /* px per character (atlas glyphs: 16) */
+    uint32_t  text, dim, light, highlight, error, ok, bar;   /* 0xAARRGGBB */
+    uint32_t  lcd_on, lcd_off, bezel;
+    theme_box title;                        /* path / program name */
+    theme_box list;                         /* file list (lines = rows) */
+    int       bar_x, bar_w;                 /* highlight bar */
+    int       cursor_x;                     /* cursor icon, -1 = none */
+    int       arrows_x, arrow_up_y, arrow_down_y;   /* scroll arrows, -1 = none */
+    theme_box desc;                         /* description, controls */
+    theme_box info;                         /* sound, exit target */
+    theme_box copy;                         /* copy to VMU text */
+    int       lcd_x, lcd_y, lcd_bezel;      /* lcd_x -1 = centred */
+    float     lcd_scale;                    /* 1 = native 48x32, ratio always kept */
+    int       icons_show, icons_size, icons_gap;   /* VMU status icons under the screen */
+    int       prog_x, prog_y, prog_w, prog_h;
+    theme_box help;                         /* help bar: x, y of the first icon, size = text */
+    int       help_icon, help_gap;          /* icon size, space between items */
+} theme_layout;
+
+extern theme_layout g_theme;
+
+/* Load /rd/THEME (call after pvr_init). */
+void theme_load(void);
+/* Normal mode, after the storage is mounted: /pc, /cd, /sd POTATODC folders. */
+void theme_load_external(void);
+
+int  theme_has_font(void);
+int  theme_has_background(void);
+int  theme_has_icon(int icon);
+int  theme_has_splash(void);
+
+/* Full-screen background / splash image in the opaque list; 0 if there is none. */
+int  theme_draw_background(float z);
+int  theme_draw_splash(float z);
+
+/* An icon (TR list), size x size at (x, y); 0 if the theme has none. */
+int  theme_draw_icon(int icon, float x, float y, float size, float z);
+
+/* Text with the FONT.PVR atlas (TR list): theme_text_begin() once per frame,
+ * then theme_text() per string; size = pixels per character (atlas: 16). */
+void theme_text_begin(float z);
+void theme_text(float x, float y, float size, uint32_t argb, const char *s);
+
+#endif

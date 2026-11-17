@@ -1,0 +1,44 @@
+#!/bin/sh
+# stage_theme.sh THEME_DIR OUT_DIR [BKGND_FILE] [FONT_FILE]
+#
+# Copies a PotatoDC theme folder into OUT_DIR (the romdisk's THEME folder):
+#   THEME.INI          copied
+#   NAME.PVR           copied (name upper-cased)
+#   NAME.png           converted by png2pvr.py: BKGND / SPLASH -> bg,
+#                      FONT -> font, anything else (BTN_*, CURSOR, ARROW_*) -> icon
+#   TEMPLATE*, README*, other files: skipped
+# BKGND_FILE / FONT_FILE (.png or .PVR), when given, replace the folder's.
+here=$(dirname "$0")
+theme=$1; out=$2; bkgnd=$3; font=$4
+mkdir -p "$out" || exit 1
+
+convert() {     # convert SRC NAME
+    src=$1; name=$2
+    case "$name" in
+        BKGND|SPLASH) mode=bg ;;
+        FONT)         mode=font ;;
+        *)            mode=icon ;;
+    esac
+    case "$src" in
+        *.png|*.PNG) python3 "$here/png2pvr.py" $mode "$src" "$out/$name.PVR" || exit 1 ;;
+        *)           cp "$src" "$out/$name.PVR" && echo "$out/$name.PVR: copied" ;;
+    esac
+}
+
+if [ -n "$theme" ] && [ -d "$theme" ]; then
+    for f in "$theme"/*; do
+        [ -f "$f" ] || continue
+        base=$(basename "$f")
+        name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
+        ext=$(echo "${base##*.}" | tr 'A-Z' 'a-z')
+        case "$name" in TEMPLATE*|README*) continue ;; esac
+        case "$ext" in
+            ini) [ "$name" = THEME ] && cp "$f" "$out/THEME.INI" && echo "$out/THEME.INI: copied" ;;
+            pvr) convert "$f" "$name" ;;
+            png) [ -f "$theme/$name.PVR" ] || [ -f "$theme/$name.pvr" ] || convert "$f" "$name" ;;
+        esac
+    done
+fi
+[ -n "$bkgnd" ] && convert "$bkgnd" BKGND
+[ -n "$font" ] && convert "$font" FONT
+exit 0
