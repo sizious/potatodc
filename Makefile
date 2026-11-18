@@ -27,7 +27,7 @@
 #
 # Test builds: AUTOOPEN=1 (normal mode: opens /cd, starts the first file),
 # AUTOPLAY=1 (presses A and the D-pad like test/vmubatch.c), AUTOMENU=1
-# (opens the START menu, then Credits),
+# (opens the START menu after 5 s, then VMU: next),
 # AUTOCOPY=1 (standalone: R then A after 3 s), AUTOCOPY=2 (R only, nothing
 # written), AUTOEXIT=<seconds>, EXTRA_CFLAGS=...
 # Change of VMS, GINBOOT, BIOS or the defines: run "make clean" first.

@@ -1023,22 +1023,10 @@ static int looks_like_game(const uint8_t *d, long n)
     return !header_text(d, 16, 4) && header_text(d + 0x200, 16, 1);   /* 4: not two stray bytes of code */
 }
 
+/* The VMU chosen in the menu (VMU: Auto = the first one found) */
 static maple_device_t *find_memcard(char where[3])
 {
-    int p, u;
-    for (p = 0; p < 4; p++)
-        for (u = 1; u <= 2; u++)
-        {
-            maple_device_t *dev = maple_enum_dev(p, u);
-            if (dev && (dev->info.functions & MAPLE_FUNC_MEMCARD))
-            {
-                where[0] = (char)('A' + p);
-                where[1] = (char)('0' + u);
-                where[2] = 0;
-                return dev;
-            }
-        }
-    return NULL;
+    return save_card(where);
 }
 
 static void plan_copy(const vms_file *f)
@@ -1117,7 +1105,14 @@ static void plan_copy(const vms_file *f)
     }
 
     c->dev = find_memcard(c->where);
-    if (!c->dev) { strcpy(c->line[2], "No VMU / memory card found."); goto out; }
+    if (!c->dev)
+    {
+        if (save_get_card())
+            snprintf(c->line[2], sizeof c->line[2], "No VMU in %s (menu: VMU).", save_card_name(save_get_card()));
+        else
+            strcpy(c->line[2], "No VMU / memory card found.");
+        goto out;
+    }
 
     if (vmufs_root_read(c->dev, &root) < 0)
     {
@@ -1625,7 +1620,8 @@ static void leave(void);
  * file selected), Credits, Exit (back to the list while playing; else leave
  * PotatoDC). Up/down choose, A selects, B or START close it.
  */
-enum { MENU_SOUND, MENU_COPY, MENU_CREDITS, MENU_EXIT };
+enum { MENU_SOUND, MENU_VMU, MENU_COPY, MENU_RESET, MENU_CLOSE, MENU_CREDITS, MENU_EXIT };
+#define MENU_MAX 7
 
 static int        g_menu_sel;
 static int        g_credits_top;
@@ -1636,18 +1632,24 @@ static int        g_ncredits;
 static int        g_credits_cols;    /* width they were wrapped to */
 
 static void stop_program(void);
+static int  start_program(void);
 
 static const vms_file *menu_copy_target(void)
 {
     return g_playing ? &g_cur : selected_file();
 }
 
-static int menu_items(int out[4])
+static int menu_items(int out[MENU_MAX])
 {
     int n = 0;
     out[n++] = MENU_SOUND;
+    out[n++] = MENU_VMU;
     if (menu_copy_target())
         out[n++] = MENU_COPY;
+    if (g_playing)
+        out[n++] = MENU_RESET;
+    if (g_playing && !g_standalone)
+        out[n++] = MENU_CLOSE;
     out[n++] = MENU_CREDITS;
     out[n++] = MENU_EXIT;
     return n;
@@ -1658,7 +1660,15 @@ static const char *menu_label(int item)
     switch (item)
     {
     case MENU_SOUND:   return g_muted ? "Sound: off" : "Sound: on";
+    case MENU_VMU:
+        {
+            static char s[16];
+            snprintf(s, sizeof s, "VMU: %s", save_card_name(save_get_card()));
+            return s;
+        }
     case MENU_COPY:    return "Copy to VMU";
+    case MENU_RESET:   return "Reset";
+    case MENU_CLOSE:   return "Close";
     case MENU_CREDITS: return "Credits";
     default:           return "Exit";
     }
@@ -1671,6 +1681,21 @@ static void menu_hint(int item, char *buf, size_t size)
     case MENU_SOUND:
         snprintf(buf, size, "Turn the VMU sound on or off.");
         break;
+    case MENU_VMU:
+        {
+            char found[32];
+            int n = save_cards_present(found, sizeof found);
+            snprintf(buf, size, "VMU for saves and copies%s. %s%s",
+                     save_get_card() ? "" : " (Auto: the one with the save, else the first)",
+                     n ? "Found: " : "No VMU found.", found);
+        }
+        break;
+    case MENU_RESET:
+        snprintf(buf, size, "Restart the program (its progress is saved first).");
+        break;
+    case MENU_CLOSE:
+        snprintf(buf, size, "Stop the program and go back to the file list.");
+        break;
     case MENU_COPY:
         snprintf(buf, size, "Copy %s to a real VMU%s.", menu_copy_target()->desc,
                  g_playing ? ", with its saves" : "");
@@ -1679,10 +1704,7 @@ static void menu_hint(int item, char *buf, size_t size)
         snprintf(buf, size, "Who made PotatoDC.");
         break;
     default:
-        if (g_playing && !g_standalone)
-            snprintf(buf, size, "Stop the program and go back to the file list.");
-        else
-            snprintf(buf, size, "Leave PotatoDC (to %s).", exit_target_name());
+        snprintf(buf, size, "Leave PotatoDC (to %s).", exit_target_name());
     }
 }
 
@@ -1757,7 +1779,7 @@ static void open_menu(void)
 
 static void menu_input(uint32_t down)
 {
-    int items[4], n = menu_items(items);
+    int items[MENU_MAX], n = menu_items(items);
     if (g_menu_sel >= n)
         g_menu_sel = n - 1;
     if ((down & CONT_DPAD_UP) && g_menu_sel > 0)       g_menu_sel--;
@@ -1767,12 +1789,27 @@ static void menu_input(uint32_t down)
         g_menu = 0;
         return;
     }
+    if (items[g_menu_sel] == MENU_VMU && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
+    {
+        /* Auto, A1, A2, B1 ... D2, both ways */
+        save_set_card((save_get_card() + ((down & CONT_DPAD_LEFT) ? 8 : 1)) % 9);
+        return;
+    }
     if (!(down & CONT_A))
         return;
     switch (items[g_menu_sel])
     {
     case MENU_SOUND:
         g_muted = !g_muted;
+        break;
+    case MENU_RESET:
+        g_menu = 0;
+        save_stop(&g_vmu);                  /* writes what is not saved yet */
+        start_program();                    /* loads it again, with its save */
+        break;
+    case MENU_CLOSE:
+        g_menu = 0;
+        stop_program();
         break;
     case MENU_COPY:
         {
@@ -1788,10 +1825,7 @@ static void menu_input(uint32_t down)
         break;
     default:
         g_menu = 0;
-        if (g_playing && !g_standalone)
-            stop_program();
-        else
-            leave();
+        leave();
     }
 }
 
@@ -1821,8 +1855,8 @@ static void panel_menu(void)
     static const help_item help[] = {
         { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "OK" }, { ICON_B, "B", "Back" } };
     const theme_box *l = &g_theme.list;
-    int items[4], n = menu_items(items), i;
-    char hint[96];
+    int items[MENU_MAX], n = menu_items(items), i;
+    char hint[160];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "Menu - paused" : "Menu");
     for (i = 0; i < n; i++)
@@ -1861,8 +1895,8 @@ static void panel_credits(void)
 /* Plain layout (no theme) */
 static void draw_menu_text(void)
 {
-    int items[4], n = menu_items(items), i;
-    char hint[96], line[52];
+    int items[MENU_MAX], n = menu_items(items), i;
+    char hint[160], line[52];
     txt_clear();
     txt_line(0, 0xFFFF, g_playing ? "Menu - paused" : "Menu");
     for (i = 0; i < n; i++)
@@ -2226,13 +2260,13 @@ int main(int argc, char **argv)
         }
 #endif
 #ifdef AUTOMENU
-        /* make AUTOMENU=1 (test): START in the browser, then down + A (Credits) */
+        /* make AUTOMENU=1 (test): START after 5 s, then down + A (VMU: next) */
         {
             static int frames = 0;
             frames++;
-            if (frames == 60)  down |= CONT_START;
-            if (frames == 300) down |= CONT_DPAD_DOWN;
-            if (frames == 360) down |= CONT_A;
+            if (frames == 300) down |= CONT_START;
+            if (frames == 360) down |= CONT_DPAD_DOWN;
+            if (frames == 480) down |= CONT_A;
         }
 #endif
 #ifdef AUTOEXIT

@@ -108,9 +108,12 @@ disc that way (checked in Flycast: found, played, exit to GinBoot and back).
 Buttons of every controller are combined, and the analogue stick works as the
 D-pad. Playing: A, B as on the VMU, X = SLEEP, Y = MODE; L and R are not used.
 START opens the menu (the program pauses: it is not run while the menu, the
-credits or the copy screen are shown): Sound on/off, Copy to VMU (the program
-playing, or the file selected in the browser), Credits, Exit (while playing in
-normal mode: back to the list; otherwise leave PotatoDC). The credits are
+credits or the copy screen are shown): Sound on/off, VMU (Auto / A1 ... D2,
+`save_set_card()`, for saves and Copy to VMU), Copy to VMU (the program
+playing, or the file selected in the browser), Reset (while playing:
+`save_stop()` then `start_program()`, so the save is written and loaded
+again), Close (while playing in normal mode: back to the list), Credits, Exit
+(leave PotatoDC). The credits are
 PotatoDC's own lines followed by the theme's `CREDITS.TXT` (plain text, one
 line per line, wrapped to the list width), scrolled with the D-pad.
 
@@ -197,7 +200,8 @@ official BIOS too).
 - **Written** 2 s after `flash_writes` last moved, and when the program stops
   or PotatoDC exits; skipped when the payload's CRC equals the one on the VMU.
   Target: the card that already has the file, else the first card (A1 ... D2)
-  where `vmufs_write()` succeeds.
+  where `vmufs_write()` succeeds; with a VMU chosen in the menu, only that one
+  (for loading too: `card()` hides the others).
 - **Loaded** in `start_program()`, after `vmue_load_game()`: the first card with
   a valid package whose CRC and size match is applied to the flash.
 - Copy to VMU of the playing program copies the flash (with its saves) instead

@@ -69,9 +69,12 @@ L and R are not used.
 | Item | What it does |
 |---|---|
 | Sound | Turns the VMU sound on or off |
+| VMU | Which VMU saves and copies go to: Auto (the one that has the save, else the first one found) or A1, A2, B1 ... D2; A or left/right changes it |
 | Copy to VMU | Copies the program you are playing, or the one selected in the list, to a real VMU |
+| Reset | Restarts the program you are playing (its progress is saved first) |
+| Close | Stops the program and goes back to the list (not on one-program discs) |
 | Credits | Who made PotatoDC (and the theme) |
-| Exit | While playing: back to the list. In the list, or on one-program discs: leaves PotatoDC |
+| Exit | Leaves PotatoDC |
 
 In the menu, choose with up/down and press A; B or START closes it. Any
 controller can be used, and the help bar at the bottom of the screen always
@@ -80,8 +83,9 @@ shows the buttons that work.
 ## Copying a program to a real VMU
 
 Press START and choose **Copy to VMU**: it copies the program you are
-playing, or the one selected in the list. PotatoDC checks the first VMU it
-finds before writing anything: that it is formatted,
+playing, or the one selected in the list, to the VMU chosen with **VMU** in
+the same menu (Auto: the first one found). PotatoDC checks it before writing
+anything: that it is formatted,
 that there is room, and that it doesn't already hold another game (a VMU
 holds only one game at a time). Press A to write or B to cancel. The screen
 shows the progress, the file is checked after writing, and a short beep tells
@@ -100,6 +104,9 @@ copy it or delete it in the Dreamcast's memory card screen like any save.
 - The save is written a moment after the game saves, and when you leave the
   game.
 - Next time you start the same program, its save is loaded from any VMU.
+- **VMU** in the START menu chooses where saves go: Auto (the VMU that already
+  has the save, else the first one found) or one VMU, A1 ... D2, which is then
+  the only one used. The choice resets when PotatoDC restarts.
 - The play screen shows what happened: "Save: loaded", "Save: saved", or
   "Save: no VMU" (then nothing is kept).
 
@@ -135,9 +142,8 @@ leaving the program returns to the menu.
 
 ## Leaving PotatoDC
 
-Choose **Exit** in the START menu (from the list, or while playing on a
-one-program disc). PotatoDC returns to the Dreamcast's menu, or to dcload when
-started from a PC. On the DreamAgain Intro Collection disc it returns to the
+Choose **Exit** in the START menu. PotatoDC returns to the Dreamcast's menu,
+or to dcload when started from a PC. On the DreamAgain Intro Collection disc it returns to the
 collection's menu.
 
 ## Building
