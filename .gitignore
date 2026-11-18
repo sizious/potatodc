@@ -44,7 +44,6 @@
 
 # Kernel Module Compile Results
 *.mod*
-*.cmd
 .tmp_versions/
 modules.order
 Module.symvers
@@ -53,3 +52,15 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# PotatoDC build output
+dc/build/
+dc/test/
+dc/romdisk.img
+dc/romdisk_tmp.*
+*.cdi
+POTATODC.BIN
+out/
+
+# Not for the repository: Sega VMU BIOS dumps and commercial VMU games
+roms/
