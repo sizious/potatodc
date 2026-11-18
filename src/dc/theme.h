@@ -9,7 +9,7 @@
  *   BKGND.PVR   background          FONT.PVR    bitmap font atlas
  *   BTN_*.PVR   button icons        THEME.INI   layout and colours
  *   SPLASH.PVR  splash screen (normal mode)
- * See dc/themes/README.md.
+ * See themes/README.md.
  */
 
 /* Button / list icons (BTN_A.PVR, ... in the theme folder) */

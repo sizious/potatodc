@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "../core/vmu.h"
+#include "../src/core/vmu.h"
 #include "hostdci.h"
 
 static vmue_state g_vmu;

@@ -5,7 +5,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../core/vmu.h"
+#include "../src/core/vmu.h"
 
 /* If name ends in .dci, decode buf (size bytes) in place; returns the new size,
    or the old one for any other file, or 0 if the DCI is broken. */

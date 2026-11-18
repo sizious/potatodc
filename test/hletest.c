@@ -2,11 +2,11 @@
  * hletest.c - checks the BIOS stand-ins against the behaviour documented in
  * gyrovorbis/vmu-bios-disassembly (FmWrtExGuard, FlashReadPage, ...).
  *
- *   gcc -std=c89 -O2 -o host/hletest.exe host/hletest.c core/vmu.c core/vmu_hle.c
+ *   make test   (builds build/test/hletest.exe and runs it)
  */
 #include <stdio.h>
 #include <string.h>
-#include "../core/vmu.h"
+#include "../src/core/vmu.h"
 
 static vmue_state vmu;
 static int fails;

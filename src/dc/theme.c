@@ -13,7 +13,7 @@
  * plus button icons (BTN_*.PVR, 32x32) and THEME.INI (layout, colours).
  * They are read from the romdisk folder /rd/THEME (and in normal mode a
  * POTATODC folder on SD, disc or PC); without them PotatoDC keeps its flat
- * background and the BIOS font. See dc/themes/README.md.
+ * background and the BIOS font. See themes/README.md.
  */
 #include <kos.h>
 #include <stdio.h>

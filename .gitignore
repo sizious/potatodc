@@ -53,13 +53,9 @@ dkms.conf
 # debug information files
 *.dwo
 
-# PotatoDC build output
-dc/build/
-dc/test/
-dc/romdisk.img
-dc/romdisk_tmp.*
+# PotatoDC build output (make puts everything in build/)
+build/
 *.cdi
-POTATODC.BIN
 out/
 
 # Not for the repository: Sega VMU BIOS dumps and commercial VMU games
