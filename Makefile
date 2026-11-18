@@ -26,7 +26,8 @@
 #   make clean
 #
 # Test builds: AUTOOPEN=1 (normal mode: opens /cd, starts the first file),
-# AUTOPLAY=1 (presses A and the D-pad like test/vmubatch.c),
+# AUTOPLAY=1 (presses A and the D-pad like test/vmubatch.c), AUTOMENU=1
+# (opens the START menu, then Credits),
 # AUTOCOPY=1 (standalone: R then A after 3 s), AUTOCOPY=2 (R only, nothing
 # written), AUTOEXIT=<seconds>, EXTRA_CFLAGS=...
 # Change of VMS, GINBOOT, BIOS or the defines: run "make clean" first.
@@ -52,6 +53,9 @@ KOS_CFLAGS += -DWITH_IDE
 endif
 ifdef AUTOPLAY
 KOS_CFLAGS += -DAUTOPLAY
+endif
+ifdef AUTOMENU
+KOS_CFLAGS += -DAUTOMENU
 endif
 ifdef AUTOOPEN
 KOS_CFLAGS += -DAUTOOPEN

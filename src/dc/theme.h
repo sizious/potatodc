@@ -9,6 +9,7 @@
  *   BKGND.PVR   background          FONT.PVR    bitmap font atlas
  *   BTN_*.PVR   button icons        THEME.INI   layout and colours
  *   SPLASH.PVR  splash screen (normal mode)
+ *   CREDITS.TXT lines added to the credits screen
  * See themes/README.md.
  */
 
@@ -57,6 +58,8 @@ int  theme_has_font(void);
 int  theme_has_background(void);
 int  theme_has_icon(int icon);
 int  theme_has_splash(void);
+/* The theme's CREDITS.TXT (text, lines separated by newlines), or NULL. */
+const char *theme_credits(void);
 
 /* Full-screen background / splash image in the opaque list; 0 if there is none. */
 int  theme_draw_background(float z);

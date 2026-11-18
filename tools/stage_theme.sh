@@ -3,6 +3,7 @@
 #
 # Copies a PotatoDC theme folder into OUT_DIR (the romdisk's THEME folder):
 #   THEME.INI          copied
+#   CREDITS.TXT        copied (lines added to the credits screen)
 #   NAME.PVR           copied (name upper-cased)
 #   NAME.png           converted by png2pvr.py: BKGND / SPLASH -> bg,
 #                      FONT -> font, anything else (BTN_*, CURSOR, ARROW_*) -> icon
@@ -34,6 +35,7 @@ if [ -n "$theme" ] && [ -d "$theme" ]; then
         case "$name" in TEMPLATE*|README*) continue ;; esac
         case "$ext" in
             ini) [ "$name" = THEME ] && cp "$f" "$out/THEME.INI" && echo "$out/THEME.INI: copied" ;;
+            txt) [ "$name" = CREDITS ] && cp "$f" "$out/CREDITS.TXT" && echo "$out/CREDITS.TXT: copied" ;;
             pvr) convert "$f" "$name" ;;
             png) [ -f "$theme/$name.PVR" ] || [ -f "$theme/$name.pvr" ] || convert "$f" "$name" ;;
         esac

@@ -99,6 +99,7 @@ typedef struct
 static vmue_state  g_vmu;
 static vms_file   g_cur;             /* the program being played (or copied) */
 static int        g_playing;         /* 1 while a program runs */
+static int        g_menu;            /* START menu: 0 none, 1 menu, 2 credits */
 static int        g_standalone;      /* the romdisk had a .VMS */
 
 static dir_entry *g_ent;             /* normal mode: current directory */
@@ -1274,7 +1275,7 @@ static void render_frame(void)
     pvr_list_begin(PVR_LIST_OP_POLY);
     if (!theme_draw_background(1.0f))
         quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
-    if (g_playing && !g_copy_screen)
+    if (g_playing && !g_copy_screen && !g_menu)
     {
         quad(0, 0, 0, PVR_LIST_OP_POLY, LCD_X - g_bezel, LCD_Y - g_bezel,
              LCD_X + VMUE_LCD_W * LCD_SCALE + g_bezel, LCD_Y + VMUE_LCD_H * LCD_SCALE + g_strip + g_bezel,
@@ -1390,8 +1391,8 @@ static void draw_browser_text(void)
     sel = selected_file();
     if (sel)
         txt_line(13, YELLOW, sel->desc);
-    txt_line(14, GREY, sel ? "A: start  Y: copy to VMU  B: back" : "A: open  B: back");
-    snprintf(line, sizeof line, "X: sound %s  START: exit to %s", g_muted ? "off" : "on", exit_target_name());
+    txt_line(14, GREY, sel ? "A: start  B: back  START: menu" : "A: open  B: back  START: menu");
+    snprintf(line, sizeof line, "Sound %s, exit to %s", g_muted ? "off" : "on", exit_target_name());
     txt_line(15, GREY, line);
     txt_upload();
 }
@@ -1401,12 +1402,8 @@ static void draw_play_text(void)
     char line[80];
     txt_clear();
     txt_line(13, 0xFFFF, g_cur.desc);
-    snprintf(line, sizeof line, "X: MODE  Y: SLEEP  %s", save_status());
-    txt_line(14, GREY, line);
-    if (g_standalone)
-        snprintf(line, sizeof line, "L: sound %s  R: copy to VMU  START: exit", g_muted ? "off" : "on");
-    else
-        snprintf(line, sizeof line, "L: sound %s  START: back to the list", g_muted ? "off" : "on");
+    txt_line(14, GREY, "X: SLEEP  Y: MODE  START: menu");
+    snprintf(line, sizeof line, "Sound %s  %s", g_muted ? "off" : "on", save_status());
     txt_line(15, GREY, line);
     txt_upload();
 }
@@ -1445,7 +1442,7 @@ static void help_bar(const help_item *items, int n)
 static void panel_sound_exit(int show_exit)
 {
     const theme_box *b = &g_theme.info;
-    txt_box(b, 0, g_theme.dim, g_playing ? "L:Sound" : "X:Sound");
+    txt_box(b, 0, g_theme.dim, "Sound:");
     txt_box(b, 1, g_theme.highlight, g_muted ? "off" : "on");
     if (show_exit && b->lines >= 5)
     {
@@ -1466,11 +1463,11 @@ static void panel_description(const char *desc, int max_lines)
 static void panel_browser(void)
 {
     static const help_item help_file[] = {
-        { ICON_A, "A", "Start" }, { ICON_B, "B", "Back" }, { ICON_Y, "Y", "Copy" },
-        { ICON_X, "X", "Sound" }, { ICON_START, "START", "Exit" } };
+        { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "Start" }, { ICON_B, "B", "Back" },
+        { ICON_START, "START", "Menu" } };
     static const help_item help_dir[] = {
         { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "Open" }, { ICON_B, "B", "Back" },
-        { ICON_X, "X", "Sound" }, { ICON_START, "START", "Exit" } };
+        { ICON_START, "START", "Menu" } };
     const theme_box *l = &g_theme.list, *d = &g_theme.desc;
     char line[80];
     const vms_file *sel;
@@ -1514,30 +1511,27 @@ static void panel_browser(void)
         txt_box(d, 0, g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
     panel_sound_exit(1);
 
-    if (sel) help_bar(help_file, 5);
-    else     help_bar(help_dir, 5);
+    if (sel) help_bar(help_file, 4);
+    else     help_bar(help_dir, 4);
 }
 
 static void panel_play(void)
 {
-    static const help_item help_alone[] = {
-        { ICON_L, "L", "Sound" }, { ICON_R, "R", "Copy to VMU" }, { ICON_START, "START", "Exit" } };
-    static const help_item help_list[] = {
-        { ICON_L, "L", "Sound" }, { ICON_START, "START", "Back to the list" } };
+    static const help_item help[] = {
+        { ICON_X, "X", "Sleep" }, { ICON_Y, "Y", "Mode" }, { ICON_START, "START", "Menu" } };
     const theme_box *d = &g_theme.desc;
     char line[80];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_cur.desc);
     txt_box(d, 0, g_theme.light, "D-pad, A, B: VMU buttons");
-    txt_box(d, 1, g_theme.light, "X: MODE     Y: SLEEP");
+    txt_box(d, 1, g_theme.light, "X: SLEEP     Y: MODE");
     txt_box(d, 2, g_theme.dim, save_status());
     if (d->lines >= 5)
         txt_box(d, d->lines - 2, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
     snprintf(line, sizeof line, "File: %s", g_cur.name);
     txt_box(d, d->lines - 1, g_theme.dim, line);
     panel_sound_exit(g_standalone);
-    if (g_standalone) help_bar(help_alone, 3);
-    else              help_bar(help_list, 2);
+    help_bar(help, 3);
 }
 
 static void panel_copy(void)
@@ -1558,20 +1552,301 @@ static void panel_copy(void)
     else                                             help_bar(help_back, 1);
 }
 
+static void leave(void);
+
+/* ---- Menu (START) and credits ------------------------------------------ */
+/*
+ * START opens the menu, in the file browser and while a program plays (the
+ * program pauses): Sound on/off, Copy to VMU (the program playing, or the
+ * file selected), Credits, Exit (back to the list while playing; else leave
+ * PotatoDC). Up/down choose, A selects, B or START close it.
+ */
+enum { MENU_SOUND, MENU_COPY, MENU_CREDITS, MENU_EXIT };
+
+static int        g_menu_sel;
+static int        g_credits_top;
+
+#define CREDITS_MAX 96
+static char       g_credit_lines[CREDITS_MAX][52];
+static int        g_ncredits;
+static int        g_credits_cols;    /* width they were wrapped to */
+
+static void stop_program(void);
+
+static const vms_file *menu_copy_target(void)
+{
+    return g_playing ? &g_cur : selected_file();
+}
+
+static int menu_items(int out[4])
+{
+    int n = 0;
+    out[n++] = MENU_SOUND;
+    if (menu_copy_target())
+        out[n++] = MENU_COPY;
+    out[n++] = MENU_CREDITS;
+    out[n++] = MENU_EXIT;
+    return n;
+}
+
+static const char *menu_label(int item)
+{
+    switch (item)
+    {
+    case MENU_SOUND:   return g_muted ? "Sound: off" : "Sound: on";
+    case MENU_COPY:    return "Copy to VMU";
+    case MENU_CREDITS: return "Credits";
+    default:           return "Exit";
+    }
+}
+
+static void menu_hint(int item, char *buf, size_t size)
+{
+    switch (item)
+    {
+    case MENU_SOUND:
+        snprintf(buf, size, "Turn the VMU sound on or off.");
+        break;
+    case MENU_COPY:
+        snprintf(buf, size, "Copy %s to a real VMU%s.", menu_copy_target()->desc,
+                 g_playing ? ", with its saves" : "");
+        break;
+    case MENU_CREDITS:
+        snprintf(buf, size, "Who made PotatoDC.");
+        break;
+    default:
+        if (g_playing && !g_standalone)
+            snprintf(buf, size, "Stop the program and go back to the file list.");
+        else
+            snprintf(buf, size, "Leave PotatoDC (to %s).", exit_target_name());
+    }
+}
+
+/* Credits: PotatoDC's own lines, then the theme's CREDITS.TXT, wrapped */
+static void add_credit(const char *s, int cols)
+{
+    char lines[6][52];
+    int i, n;
+    if (!*s)
+    {
+        if (g_ncredits < CREDITS_MAX)
+            g_credit_lines[g_ncredits++][0] = 0;
+        return;
+    }
+    n = wrap(s, cols, lines, 6);
+    for (i = 0; i < n && g_ncredits < CREDITS_MAX; i++)
+        strcpy(g_credit_lines[g_ncredits++], lines[i]);
+}
+
+static void build_credits(int cols)
+{
+    static const char *const base[] = {
+        "PotatoDC - VMU Emulator",
+        "A DreamPotato rewrite for the Sega Dreamcast",
+        "",
+        "C port and Dreamcast version:",
+        "  SiZiOUS",
+        "",
+        "Emulator core based on DreamPotato",
+        "  by Rikki Gibson (MIT License)",
+        "",
+        "VMU BIOS disassembly:",
+        "  gyrovorbis (Falco Girgis)",
+        "",
+        "Built with KallistiOS and DreamSDK",
+        NULL
+    };
+    const char *t = theme_credits();
+    int i;
+
+    if (cols < 8) cols = 8;
+    if (cols > 51) cols = 51;
+    if (g_credits_cols == cols)
+        return;
+    g_credits_cols = cols;
+    g_ncredits = 0;
+    for (i = 0; base[i]; i++)
+        add_credit(base[i], cols);
+    if (t)
+    {
+        char line[160];
+        add_credit("", cols);
+        while (*t)
+        {
+            size_t n = strcspn(t, "\r\n");
+            snprintf(line, sizeof line, "%.*s", (int)(n < sizeof line - 1 ? n : sizeof line - 1), t);
+            add_credit(line, cols);
+            t += n;
+            if (*t == '\r') t++;
+            if (*t == '\n') t++;
+        }
+    }
+    add_credit("", cols);
+    add_credit("Released under the MIT License.", cols);
+}
+
+static void open_menu(void)
+{
+    g_menu = 1;
+    g_menu_sel = 0;
+}
+
+static void menu_input(uint32_t down)
+{
+    int items[4], n = menu_items(items);
+    if (g_menu_sel >= n)
+        g_menu_sel = n - 1;
+    if ((down & CONT_DPAD_UP) && g_menu_sel > 0)       g_menu_sel--;
+    if ((down & CONT_DPAD_DOWN) && g_menu_sel < n - 1) g_menu_sel++;
+    if (down & (CONT_B | CONT_START))
+    {
+        g_menu = 0;
+        return;
+    }
+    if (!(down & CONT_A))
+        return;
+    switch (items[g_menu_sel])
+    {
+    case MENU_SOUND:
+        g_muted = !g_muted;
+        break;
+    case MENU_COPY:
+        {
+            const vms_file *f = menu_copy_target();
+            g_menu = 0;
+            plan_copy(f);
+            g_copy_screen = 1;
+        }
+        break;
+    case MENU_CREDITS:
+        g_menu = 2;
+        g_credits_top = 0;
+        break;
+    default:
+        g_menu = 0;
+        if (g_playing && !g_standalone)
+            stop_program();
+        else
+            leave();
+    }
+}
+
+static void credits_input(uint32_t down, int rows)
+{
+    if ((down & CONT_DPAD_UP) && g_credits_top > 0)
+        g_credits_top--;
+    if ((down & CONT_DPAD_DOWN) && g_credits_top + rows < g_ncredits)
+        g_credits_top++;
+    if (down & CONT_DPAD_LEFT)
+        g_credits_top = g_credits_top > rows ? g_credits_top - rows : 0;
+    if (down & CONT_DPAD_RIGHT)
+        g_credits_top = g_credits_top + 2 * rows < g_ncredits ? g_credits_top + rows
+                      : (g_ncredits > rows ? g_ncredits - rows : 0);
+    if (down & (CONT_A | CONT_B | CONT_START))
+        g_menu = 1;
+}
+
+/* Rows of the credits on screen, in each layout */
+static int credits_rows(void)
+{
+    return g_panels ? LIST_ROWS : 11;
+}
+
+static void panel_menu(void)
+{
+    static const help_item help[] = {
+        { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "OK" }, { ICON_B, "B", "Back" } };
+    const theme_box *l = &g_theme.list;
+    int items[4], n = menu_items(items), i;
+    char hint[96];
+
+    txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "Menu - paused" : "Menu");
+    for (i = 0; i < n; i++)
+    {
+        if (i == g_menu_sel)
+            g_bar_y = l->y + i * l->row_h;
+        txt_box(l, i, i == g_menu_sel ? g_theme.highlight : g_theme.text, menu_label(items[i]));
+    }
+    menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
+    panel_description(hint, g_theme.desc.lines);
+    panel_sound_exit(1);
+    help_bar(help, 3);
+}
+
+static void panel_credits(void)
+{
+    static const help_item help[] = { { ICON_DPAD_UD, "Pad", "Scroll" }, { ICON_B, "B", "Back" } };
+    const theme_box *l = &g_theme.list;
+    int i;
+
+    build_credits(l->cols);
+    txt_box(&g_theme.title, 0, g_theme.text, "Credits");
+    for (i = 0; i < LIST_ROWS && g_credits_top + i < g_ncredits; i++)
+        txt_box(l, i, i == 0 && g_credits_top == 0 ? g_theme.highlight : g_theme.text,
+                g_credit_lines[g_credits_top + i]);
+    if (g_theme.arrows_x >= 0)
+    {
+        if (g_credits_top > 0)
+            icon_at(ICON_UP, g_theme.arrows_x, g_theme.arrow_up_y, 32);
+        if (g_credits_top + LIST_ROWS < g_ncredits)
+            icon_at(ICON_DOWN, g_theme.arrows_x, g_theme.arrow_down_y, 32);
+    }
+    help_bar(help, 2);
+}
+
+/* Plain layout (no theme) */
+static void draw_menu_text(void)
+{
+    int items[4], n = menu_items(items), i;
+    char hint[96], line[52];
+    txt_clear();
+    txt_line(0, 0xFFFF, g_playing ? "Menu - paused" : "Menu");
+    for (i = 0; i < n; i++)
+    {
+        snprintf(line, sizeof line, "%c %s", i == g_menu_sel ? '>' : ' ', menu_label(items[i]));
+        txt_line(LIST_ROW + i, i == g_menu_sel ? YELLOW : 0xFFFF, line);
+    }
+    menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
+    {
+        char lines[2][52];
+        int k, m = wrap(hint, 40, lines, 2);
+        for (k = 0; k < m; k++)
+            txt_line(12 + k, LIGHT, lines[k]);
+    }
+    txt_line(15, GREY, "D-pad: select  A: OK  B: back");
+    txt_upload();
+}
+
+static void draw_credits_text(void)
+{
+    int i;
+    build_credits(40);
+    txt_clear();
+    txt_line(0, 0xFFFF, "Credits");
+    for (i = 0; i < 11 && g_credits_top + i < g_ncredits; i++)
+        txt_line(2 + i, i == 0 && g_credits_top == 0 ? YELLOW : LIGHT, g_credit_lines[g_credits_top + i]);
+    txt_line(15, GREY, "D-pad: scroll  B: back");
+    txt_upload();
+}
+
 static void redraw(void)
 {
     if (g_panels)
     {
         txt_clear();
-        if (g_copy_screen)  panel_copy();
-        else if (g_playing) panel_play();
-        else                panel_browser();
+        if (g_copy_screen)    panel_copy();
+        else if (g_menu == 2) panel_credits();
+        else if (g_menu)      panel_menu();
+        else if (g_playing)   panel_play();
+        else                  panel_browser();
         txt_upload();
         return;
     }
-    if (g_copy_screen)  draw_copy_text();
-    else if (g_playing) draw_play_text();
-    else                draw_browser_text();
+    if (g_copy_screen)    draw_copy_text();
+    else if (g_menu == 2) draw_credits_text();
+    else if (g_menu)      draw_menu_text();
+    else if (g_playing)   draw_play_text();
+    else                  draw_browser_text();
 }
 
 static int start_program(void)
@@ -1744,27 +2019,17 @@ static uint8_t map_buttons(uint32_t b)
     if (b & CONT_DPAD_RIGHT) m |= VMUE_BTN_RIGHT;
     if (b & CONT_A)          m |= VMUE_BTN_A;
     if (b & CONT_B)          m |= VMUE_BTN_B;
-    if (b & CONT_X)          m |= VMUE_BTN_MODE;
-    if (b & CONT_Y)          m |= VMUE_BTN_SLEEP;
+    if (b & CONT_X)          m |= VMUE_BTN_SLEEP;
+    if (b & CONT_Y)          m |= VMUE_BTN_MODE;
     return m;
 }
 
-/* The triggers are analogue: turn them into presses, with hysteresis. */
-#define TRIG_L 0x10000
-#define TRIG_R 0x20000
-static uint32_t trigger_bits(int ltrig, int rtrig)
-{
-    static uint32_t held;
-    if (ltrig > 160) held |= TRIG_L; else if (ltrig < 64) held &= ~TRIG_L;
-    if (rtrig > 160) held |= TRIG_R; else if (rtrig < 64) held &= ~TRIG_R;
-    return held;
-}
-
-/* Every controller plays: buttons are combined, triggers take the deepest. */
+/* Every controller plays: buttons are combined, and the analogue stick
+   works as the D-pad. The triggers are not used. */
 static uint32_t read_pads(void)
 {
     uint32_t btn = 0;
-    int ltrig = 0, rtrig = 0, i;
+    int i;
     for (i = 0; i < 4; i++)
     {
         maple_device_t *cont = maple_enum_dev(i, 0);
@@ -1775,16 +2040,25 @@ static uint32_t read_pads(void)
         if (!st)
             continue;
         btn |= st->buttons;
-        if (st->ltrig > ltrig) ltrig = st->ltrig;
-        if (st->rtrig > rtrig) rtrig = st->rtrig;
+        if (st->joyx < -64) btn |= CONT_DPAD_LEFT;
+        if (st->joyx > 64)  btn |= CONT_DPAD_RIGHT;
+        if (st->joyy < -64) btn |= CONT_DPAD_UP;
+        if (st->joyy > 64)  btn |= CONT_DPAD_DOWN;
     }
-    return btn | trigger_bits(ltrig, rtrig);
+    return btn;
+}
+
+/* Back to the file list (normal mode) */
+static void stop_program(void)
+{
+    save_stop(&g_vmu);                  /* writes what is not saved yet */
+    g_playing = 0;
+    clear_real_vmus();
+    selected_file();
 }
 
 static void browser_input(uint32_t down)
 {
-    if (down & CONT_X)
-        g_muted = !g_muted;
     if (g_nent > 0)
     {
         if ((down & CONT_DPAD_UP) && g_sel > 0)            g_sel--;
@@ -1801,16 +2075,8 @@ static void browser_input(uint32_t down)
     }
     else if ((down & CONT_B) && g_cwd[0])
         go_up();
-    else if ((down & CONT_Y) && selected_file())
-    {
-        plan_copy(selected_file());
-        g_copy_screen = 1;
-    }
     else if (down & CONT_START)
-    {
-        printf("exit: START in the browser (buttons %08lx)\n", (unsigned long)down);
-        leave();
-    }
+        open_menu();
 }
 
 int main(int argc, char **argv)
@@ -1862,6 +2128,7 @@ int main(int argc, char **argv)
         uint32_t btn = read_pads(), down;
         uint64_t now;
         int was_playing = g_playing, was_copy = g_copy_screen, was_muted = g_muted, was_sel = g_sel;
+        int was_menu = g_menu;
         const dir_entry *was_ent = g_ent;
 
         down = btn & ~prev;
@@ -1874,7 +2141,7 @@ int main(int argc, char **argv)
         {
             static int frames = 0;
             frames++;
-            if (frames == 180) down |= TRIG_R;
+            if (frames == 180) { plan_copy(&g_cur); g_copy_screen = 1; }
 #if AUTOCOPY != 2
             if (frames == 270) down |= g_copy.ok ? CONT_A : CONT_B;
             if (frames == 400) down |= CONT_B;
@@ -1892,6 +2159,16 @@ int main(int argc, char **argv)
                     while (g_sel < g_nent - 1 && g_ent[g_sel].dir) g_sel++;
                 down |= CONT_A;
             }
+        }
+#endif
+#ifdef AUTOMENU
+        /* make AUTOMENU=1 (test): START in the browser, then down + A (Credits) */
+        {
+            static int frames = 0;
+            frames++;
+            if (frames == 60)  down |= CONT_START;
+            if (frames == 300) down |= CONT_DPAD_DOWN;
+            if (frames == 360) down |= CONT_A;
         }
 #endif
 #ifdef AUTOEXIT
@@ -1924,6 +2201,10 @@ int main(int argc, char **argv)
                 copy_free();
             }
         }
+        else if (g_menu == 2)
+            credits_input(down, credits_rows());
+        else if (g_menu)
+            menu_input(down);
         else if (!g_playing)
             browser_input(down);
         else
@@ -1932,8 +2213,6 @@ int main(int argc, char **argv)
             if (dt > 100000) dt = 100000;          /* after a stall, don't race to catch up */
             q = dt * 32768 + rem;
             rem = q % 1000000;
-            if (down & TRIG_L)
-                g_muted = !g_muted;
 #ifdef AUTOPLAY
             /* make AUTOPLAY=1 (test): test/vmubatch.c's input, A every 3 s and a
                D-pad direction in between, from 2 s after the program started */
@@ -1952,24 +2231,18 @@ int main(int argc, char **argv)
             vmue_run(&g_vmu, (vmue_u32)(q / 1000000));
             save_poll(&g_vmu, g_copy_screen);   /* 2 s after the game's last flash write */
 
-            if (g_standalone && (down & TRIG_R))
-            {
-                plan_copy(&g_cur);              /* emulation pauses meanwhile */
-                g_copy_screen = 1;
-            }
-            else if ((down & CONT_START) || g_vmu.status != VMUE_RUNNING)
+            if (down & CONT_START)
+                open_menu();                    /* the program pauses meanwhile */
+            else if (g_vmu.status != VMUE_RUNNING)
             {
                 if (g_vmu.status == VMUE_BAD_BIOS_CALL)
                     printf("stopped: call to unknown BIOS address %04X\n", g_vmu.bad_call_pc);
                 if (g_standalone)
                 {
-                    printf("exit: %s\n", g_vmu.status == VMUE_RUNNING ? "START" : "the program ended");
+                    printf("exit: the program ended\n");
                     leave();
                 }
-                save_stop(&g_vmu);              /* writes what is not saved yet */
-                g_playing = 0;
-                clear_real_vmus();
-                selected_file();
+                stop_program();
             }
         }
         last_us = now;
@@ -1983,7 +2256,8 @@ int main(int argc, char **argv)
             }
         }
         if (g_playing != was_playing || g_copy_screen != was_copy || g_muted != was_muted
-            || g_sel != was_sel || g_ent != was_ent || (!g_playing && down))
+            || g_sel != was_sel || g_ent != was_ent || g_menu != was_menu
+            || ((!g_playing || g_menu) && down))
             redraw();
 
         render_frame();

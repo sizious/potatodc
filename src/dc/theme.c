@@ -31,6 +31,7 @@ typedef struct
 } pvr_image;
 
 static pvr_image g_bg, g_font, g_splash;
+static char     *g_credits;         /* CREDITS.TXT of the theme, or NULL */
 static int draw_fullscreen(const pvr_image *im, float z);
 
 #define FONT_PITCH   24
@@ -302,6 +303,28 @@ static void load_dir(const char *dir)
     replace(&g_font, dir, "FONT");
     for (i = 0; i < ICON_COUNT; i++)
         replace(&g_icons[i], dir, g_icon_names[i]);
+    snprintf(path, sizeof path, "%s/CREDITS.TXT", dir);
+    f = fopen(path, "rb");
+    if (f)
+    {
+        long n;
+        fseek(f, 0, SEEK_END);
+        n = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (n > 0 && n < 16384)
+        {
+            char *s = (char *)malloc((size_t)n + 1);
+            if (s && fread(s, 1, (size_t)n, f) == (size_t)n)
+            {
+                s[n] = 0;
+                free(g_credits);
+                g_credits = s;
+            }
+            else
+                free(s);
+        }
+        fclose(f);
+    }
     snprintf(path, sizeof path, "%s/THEME.INI", dir);
     f = fopen(path, "r");
     if (f)
@@ -336,6 +359,8 @@ void theme_load_external(void)
 int theme_draw_background(float z) { return draw_fullscreen(&g_bg, z); }
 int theme_draw_splash(float z)     { return draw_fullscreen(&g_splash, z); }
 int theme_has_splash(void)         { return g_splash.tex != NULL; }
+
+const char *theme_credits(void) { return g_credits; }
 
 int theme_has_icon(int icon)
 {
