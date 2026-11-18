@@ -1476,7 +1476,10 @@ typedef struct
     const char *label;
 } help_item;
 
-/* Help bar: icon + label for each item, left to right from [help] x, y. */
+/* Help bar: icon + label for each item, left to right from [help] x, y.
+   An item with an empty label shares the next item's label: its icon is
+   drawn right before the next one (D-pad, A, B: "VMU buttons"). Without
+   the icon, the button's name is written instead ("A:"). */
 static void help_bar(const help_item *items, int n)
 {
     const theme_box *h = &g_theme.help;
@@ -1484,15 +1487,18 @@ static void help_bar(const help_item *items, int n)
     int ty = h->y + (isz - h->size) / 2;            /* text centred on the icons */
     for (i = 0; i < n; i++)
     {
+        int grouped = !items[i].label[0];
         if (items[i].icon >= 0 && icon_at(items[i].icon, x, h->y, isz))
-            x += isz + 4;
+            x += isz + (grouped ? 2 : 4);
         else
         {
             char k[16];
-            snprintf(k, sizeof k, "%s:", items[i].key);
+            snprintf(k, sizeof k, grouped ? "%s," : "%s:", items[i].key);
             txt_argb(x, ty, h->size, g_theme.highlight, k);
-            x += (int)strlen(k) * h->size;
+            x += (int)strlen(k) * h->size + (grouped ? h->size / 2 : 0);
         }
+        if (grouped)
+            continue;
         txt_argb(x, ty, h->size, g_theme.light, items[i].label);
         x += (int)strlen(items[i].label) * h->size + g_theme.help_gap;
     }
@@ -1577,20 +1583,19 @@ static void panel_browser(void)
 static void panel_play(void)
 {
     static const help_item help[] = {
+        { ICON_DPAD_UD, "D-pad", "" }, { ICON_A, "A", "" }, { ICON_B, "B", "VMU buttons" },
         { ICON_X, "X", "Sleep" }, { ICON_Y, "Y", "Mode" }, { ICON_START, "START", "Menu" } };
     const theme_box *d = &g_theme.desc;
     char line[80];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_cur.desc);
-    txt_box(d, 0, g_theme.light, "D-pad, A, B: VMU buttons");
-    txt_box(d, 1, g_theme.light, "X: SLEEP     Y: MODE");
-    txt_box(d, 2, g_theme.dim, save_status());
-    if (d->lines >= 5)
-        txt_box(d, d->lines - 2, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
+    txt_box(d, 0, g_theme.light, save_status());
+    if (d->lines >= 3)
+        txt_box(d, 1, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
     snprintf(line, sizeof line, "File: %s", g_cur.name);
     txt_box(d, d->lines - 1, g_theme.dim, line);
     panel_sound_exit(g_standalone);
-    help_bar(help, 3);
+    help_bar(help, 6);
 }
 
 static void panel_copy(void)
