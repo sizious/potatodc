@@ -1653,7 +1653,7 @@ static void build_credits(int cols)
         "VMU BIOS disassembly:",
         "  gyrovorbis (Falco Girgis)",
         "",
-        "Built with KallistiOS and DreamSDK",
+        "Built with KallistiOS",
         NULL
     };
     const char *t = theme_credits();

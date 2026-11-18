@@ -22,7 +22,8 @@ VMU emulator for the PC, rewritten to run on the Dreamcast.
 - Copies a program to a real VMU, with a progress bar and a beep when done
 - Keeps your game progress on a real VMU, like a normal save
 - Themes: background, font, button pictures, colours, layout and splash screen
-  can all be changed (see [themes/README.md](themes/README.md))
+  can all be changed (see [themes/README.md](themes/README.md)); a theme can
+  also be put on the disc or an SD card, as PNG or PVR images
 - Can be built as a one-program disc that starts straight away, for example
   for a demo compilation
 - A START menu: sound on/off, copy to a VMU, credits, exit
@@ -110,6 +111,16 @@ or build it in with `make BIOS=dump.bin` (one-program discs only use a
 built-in one). The play screen then shows "BIOS: Sega". No BIOS is included
 with PotatoDC.
 
+## Using your own theme without rebuilding
+
+Make a folder named `POTATODC` at the root of the disc or of the SD card, and
+put the theme files you want to change in it, as PNG (or PVR) images:
+`BKGND.PNG` (640x480), `FONT.PNG` (512x512), button pictures (`BTN_A.PNG`,
+..., 32x32), `SPLASH.PNG`, and optionally `THEME.INI` (layout and colours) and
+`CREDITS.TXT`. Each file replaces the one built into PotatoDC; the others stay
+as they are. The SD card wins over the disc. One-program discs only use their
+built-in theme. See [themes/README.md](themes/README.md) for the details.
+
 ## Leaving PotatoDC
 
 Choose **Exit** in the START menu (from the list, or while playing on a
@@ -119,8 +130,9 @@ collection's menu.
 
 ## Building
 
-You need [DreamSDK](https://www.dreamsdk.org/) (KallistiOS). From the DreamSDK
-shell, at the root of this folder:
+You need [KallistiOS](https://github.com/KallistiOS/KallistiOS) (KOS), with its
+ports (libpng, zlib). On Windows, DreamSDK provides a ready-to-use KallistiOS
+environment. From the KallistiOS shell, at the root of this folder:
 
 ```
 make cdi                              # build/potatodc.cdi (with your samples/ folder on the disc, if you made one)
@@ -146,7 +158,7 @@ report what works and what doesn't.
 - **DreamPotato** by Rikki Gibson: the VMU emulator PotatoDC is based on (MIT).
 - **VMU BIOS disassembly** by gyrovorbis (Falco Girgis): used to check the BIOS
   replacement.
-- **KallistiOS** and **DreamSDK**: the Dreamcast development kit.
+- **KallistiOS**: the Dreamcast development library PotatoDC is built on.
 - The default theme uses the graphics of the DreamAgain Intro Collection menu.
 
 PotatoDC is released under the MIT License, see [LICENSE](LICENSE).

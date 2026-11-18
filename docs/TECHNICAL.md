@@ -40,7 +40,8 @@ checked. For using it, see the [README](../README.md).
 
 ## Building
 
-From the DreamSDK shell, at the repository root:
+From a KallistiOS shell (on Windows, DreamSDK's), at the repository root.
+The build needs KallistiOS' ports libpng and zlib (theme PNGs at runtime):
 
 ```
 make                                        # normal mode: build/potatodc.elf
@@ -92,6 +93,19 @@ playing, or the file selected in the browser), Credits, Exit (while playing in
 normal mode: back to the list; otherwise leave PotatoDC). The credits are
 PotatoDC's own lines followed by the theme's `CREDITS.TXT` (plain text, one
 line per line, wrapped to the list width), scrolled with the D-pad.
+
+## Theme files at runtime
+
+`src/dc/theme.c` loads `/rd/THEME` (built in), then, in normal mode, a
+`POTATODC` folder on `/pc`, `/cd` and `/sd`, in that order: each file found
+replaces the one loaded before (so SD wins), and a `THEME.INI` replaces the
+layout (over the defaults). For each image it takes `NAME.PVR`, else
+`NAME.PNG` (else `name.png`). PNGs are decoded with libpng's simplified API
+(`png_image_*`, RGBA) and converted like `tools/png2pvr.py` does: `BKGND` /
+`SPLASH` 640x480 into a 1024x512 RGB565 texture drawn 1:1, or any power-of-two
+size stretched; `FONT` 512x512 and icons (power-of-two sizes) as ARGB4444. All
+are uploaded non-twiddled. Other sizes are skipped with a message on the serial
+console.
 
 ## Leaving PotatoDC
 

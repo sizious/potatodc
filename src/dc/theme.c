@@ -19,7 +19,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <dirent.h>
+#include <png/png.h>
 
 #include "theme.h"
 
@@ -278,12 +280,99 @@ static const char *const g_icon_names[ICON_COUNT] = {
 };
 static pvr_image g_icons[ICON_COUNT];
 
-static void replace(pvr_image *dst, const char *dir, const char *name)
+/* What a theme image is used for: decides the texture format of a PNG */
+enum { KIND_BG, KIND_FONT, KIND_ICON };
+
+static int pow2(int v)
 {
-    char path[64];
+    return v >= 8 && v <= 1024 && (v & (v - 1)) == 0;
+}
+
+/*
+ * Load a .PNG (libpng) into video memory, with the rules of tools/png2pvr.py:
+ * a background (BKGND, SPLASH) is 640x480, kept in a 1024x512 RGB565 texture
+ * and drawn 1:1, or any power-of-two size, stretched; the font is 512x512 and
+ * icons a power-of-two size, ARGB4444 (their transparency is kept).
+ */
+static int load_png(const char *path, pvr_image *img, int kind)
+{
+    png_image im;
+    uint8_t *rgba;
+    uint16_t *tex;
+    int w, h, tw, th, x, y;
+
+    memset(img, 0, sizeof *img);
+    memset(&im, 0, sizeof im);
+    im.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&im, path))
+        return -1;
+    im.format = PNG_FORMAT_RGBA;
+    w = (int)im.width;
+    h = (int)im.height;
+    if (kind == KIND_BG && w == 640 && h == 480)
+        tw = 1024, th = 512;
+    else if (pow2(w) && pow2(h) && (kind != KIND_FONT || (w == 512 && h == 512)))
+        tw = w, th = h;
+    else
+    {
+        printf("theme: %s: %dx%d is not a size PotatoDC can use (%s)\n", path, w, h,
+               kind == KIND_BG ? "640x480 or a power of two" : kind == KIND_FONT ? "512x512" : "a power of two");
+        png_image_free(&im);
+        return -1;
+    }
+    rgba = (uint8_t *)malloc(PNG_IMAGE_SIZE(im));
+    tex = (uint16_t *)memalign(32, (size_t)tw * th * 2);
+    if (!rgba || !tex || !png_image_finish_read(&im, NULL, rgba, 0, NULL))
+    {
+        printf("theme: %s: cannot read it (%s)\n", path, im.message);
+        png_image_free(&im);
+        free(rgba);
+        free(tex);
+        return -1;
+    }
+    memset(tex, 0, (size_t)tw * th * 2);
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            const uint8_t *s = rgba + ((size_t)y * w + x) * 4;
+            tex[y * tw + x] = kind == KIND_BG
+                ? (uint16_t)(((s[0] >> 3) << 11) | ((s[1] >> 2) << 5) | (s[2] >> 3))
+                : (uint16_t)(((s[3] >> 4) << 12) | ((s[0] >> 4) << 8) | ((s[1] >> 4) << 4) | (s[2] >> 4));
+        }
+    free(rgba);
+    img->w = tw;
+    img->h = th;
+    img->fmt = (kind == KIND_BG ? PVR_TXRFMT_RGB565 : PVR_TXRFMT_ARGB4444) | PVR_TXRFMT_NONTWIDDLED;
+    img->tex = pvr_mem_malloc((size_t)tw * th * 2);
+    if (img->tex)
+        pvr_txr_load(tex, img->tex, (size_t)tw * th * 2);
+    free(tex);
+    printf("theme: %s %dx%d (PNG)\n", path, w, h);
+    return img->tex ? 0 : -1;
+}
+
+/* NAME.PVR, else NAME.PNG (or name.png); replaces what was loaded before */
+static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
+{
+    char path[64], lower[16];
     pvr_image img;
+    int i, ok;
     snprintf(path, sizeof path, "%s/%s.PVR", dir, name);
-    if (load_pvr(path, &img) == 0)
+    ok = load_pvr(path, &img) == 0;
+    if (!ok)
+    {
+        snprintf(path, sizeof path, "%s/%s.PNG", dir, name);
+        ok = load_png(path, &img, kind) == 0;
+    }
+    if (!ok)
+    {
+        for (i = 0; name[i] && i < (int)sizeof lower - 1; i++)
+            lower[i] = (char)tolower((unsigned char)name[i]);
+        lower[i] = 0;
+        snprintf(path, sizeof path, "%s/%s.png", dir, lower);
+        ok = load_png(path, &img, kind) == 0;
+    }
+    if (ok)
     {
         if (dst->tex) pvr_mem_free(dst->tex);
         *dst = img;
@@ -298,11 +387,11 @@ static void load_dir(const char *dir)
     char path[64];
     int i;
     FILE *f;
-    replace(&g_bg, dir, "BKGND");
-    replace(&g_splash, dir, "SPLASH");
-    replace(&g_font, dir, "FONT");
+    replace(&g_bg, dir, "BKGND", KIND_BG);
+    replace(&g_splash, dir, "SPLASH", KIND_BG);
+    replace(&g_font, dir, "FONT", KIND_FONT);
     for (i = 0; i < ICON_COUNT; i++)
-        replace(&g_icons[i], dir, g_icon_names[i]);
+        replace(&g_icons[i], dir, g_icon_names[i], KIND_ICON);
     snprintf(path, sizeof path, "%s/CREDITS.TXT", dir);
     f = fopen(path, "rb");
     if (f)

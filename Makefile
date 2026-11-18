@@ -64,7 +64,7 @@ ifdef AUTOEXIT
 KOS_CFLAGS += -DAUTOEXIT=$(AUTOEXIT)
 endif
 
-KOS_CFLAGS += -O2 -Wall $(EXTRA_CFLAGS)
+KOS_CFLAGS += -O2 -Wall -I$(KOS_PORTS)/include $(EXTRA_CFLAGS)   # kos-ports: libpng (theme PNGs at runtime)
 
 # Theme folder, built into the romdisk as /rd/THEME (see themes/README.md);
 # THEME= (empty) for none.
@@ -92,7 +92,7 @@ $(B)/%.o: src/%.s
 	$(KOS_AS) $(KOS_AFLAGS) $< -o $@
 
 $(TARGET): $(OBJS)
-	kos-cc -o $(TARGET) $(OBJS) -lkosfat -Wl,--wrap=vmu_block_write -Wl,--wrap=vmu_block_read
+	kos-cc -o $(TARGET) $(OBJS) -L$(KOS_PORTS)/lib -lpng -lz -lkosfat -lm -Wl,--wrap=vmu_block_write -Wl,--wrap=vmu_block_read
 
 # ---------------------------------------------------------------- romdisk --
 
