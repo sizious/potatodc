@@ -58,5 +58,7 @@ build/
 *.cdi
 out/
 
-# Not for the repository: Sega VMU BIOS dumps and commercial VMU games
+# Not for the repository: Sega VMU BIOS dumps, commercial VMU games and
+# third-party demos (samples/ is only used for testing)
 roms/
+samples/

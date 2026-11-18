@@ -16,7 +16,7 @@ Dreamcast, with or without the Sega VMU BIOS.
 | `test/` | PC test tools for the core (`make test`) |
 | `tools/` | Build and asset scripts (Python, sh) |
 | `themes/` | Themes; `dreamagain/` is the default |
-| `samples/` | Two demos used for testing (noice, PNA), put on the disc by `make cdi` |
+| `samples/` | Not in the repository (ignored): VMS/DCI files for testing, put on the disc by `make cdi` when present |
 | `Makefile` | Builds everything into `build/` |
 
 ## Building
@@ -25,7 +25,7 @@ From the DreamSDK shell, at the repository root:
 
 ```
 make                                        # normal mode: build/potatodc.elf
-make cdi                                    # + build/potatodc.cdi, samples/ on the disc (/cd)
+make cdi                                    # + build/potatodc.cdi, samples/ (if present) on the disc (/cd)
 make cdi CD_DIR=path/to/vms                 # same, with another folder of VMS/DCI files on the disc
 make VMS=samples/PNA.VMS cdi                # standalone mode
 make VMS=... GINBOOT=.../1ST_READ.BIN bin   # build/POTATODC.BIN for a Ginsu disc

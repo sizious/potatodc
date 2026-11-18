@@ -20,7 +20,7 @@
 #                                 default: the probe hangs Demul (and talks to the
 #                                 GD-ROM's bus on consoles without an IDE mod)
 #   make cdi                      also build build/potatodc.cdi (mkdcdisc); the
-#                                 contents of CD_DIR (default samples) go on the disc
+#                                 contents of CD_DIR (default samples/, if present) go on the disc
 #   make bin                      also build build/POTATODC.BIN (plain binary for Ginsu)
 #   make test                     build the PC test tools (build/test/) and run hletest
 #   make clean
@@ -64,7 +64,8 @@ THEME ?= themes/dreamagain
 
 # The disc also carries the VMS/DCI files the browser shows under /cd (normal
 # mode): CD_DIR's contents go to the disc root. CD_DIR= (empty) for none.
-CD_DIR ?= samples
+# Default: samples/ when it exists (it is not in the repository).
+CD_DIR ?= $(wildcard samples)
 
 MKDCDISC ?= /opt/extra/mkdcdisc/mkdcdisc.exe
 
