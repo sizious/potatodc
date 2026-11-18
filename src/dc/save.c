@@ -57,16 +57,66 @@ static uint32_t crc32(const uint8_t *p, uint32_t n)
     return ~c;
 }
 
-/* Memory cards, A1 .. D2 */
+/* The VMU chosen in the menu: 0 = Auto (any), 1..8 = A1, A2, B1 ... D2 */
+static int        g_card;
+
+static const char *const g_card_names[9] = { "Auto", "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2" };
+
+void save_set_card(int c)        { g_card = c >= 0 && c <= 8 ? c : 0; }
+int  save_get_card(void)         { return g_card; }
+const char *save_card_name(int c) { return g_card_names[c >= 0 && c <= 8 ? c : 0]; }
+
+/* Memory card i (0..7 = A1 .. D2), or NULL if there is none there, or if
+   another VMU is chosen in the menu */
 static maple_device_t *card(int i, char where[3])
 {
-    maple_device_t *d = maple_enum_dev(i / 2, 1 + i % 2);
+    maple_device_t *d;
+    if (g_card && i != g_card - 1)
+        return NULL;
+    d = maple_enum_dev(i / 2, 1 + i % 2);
     if (!d || !(d->info.functions & MAPLE_FUNC_MEMCARD))
         return NULL;
     where[0] = (char)('A' + i / 2);
     where[1] = (char)('1' + i % 2);
     where[2] = 0;
     return d;
+}
+
+maple_device_t *save_card(char where[3])
+{
+    int i;
+    for (i = 0; i < 8; i++)
+    {
+        maple_device_t *d = card(i, where);
+        if (d)
+            return d;
+    }
+    return NULL;
+}
+
+int save_cards_present(char *out, size_t size)
+{
+    int i, n = 0;
+    out[0] = 0;
+    for (i = 0; i < 8; i++)
+    {
+        maple_device_t *d = maple_enum_dev(i / 2, 1 + i % 2);
+        if (d && (d->info.functions & MAPLE_FUNC_MEMCARD))
+        {
+            size_t l = strlen(out);
+            snprintf(out + l, size - l, "%s%s", n ? " " : "", g_card_names[i + 1]);
+            n++;
+        }
+    }
+    return n;
+}
+
+static void no_vmu_status(void)
+{
+    if (g_card)
+        snprintf(g_status, sizeof g_status, "Save: no VMU %s", g_card_names[g_card]);
+    else
+        strcpy(g_status, "Save: no VMU");
 }
 
 /* 32x32 4-bit icon: a potato (palette ARGB4444) */
@@ -120,6 +170,7 @@ void save_start(vmue_state *vmu, const uint8_t *vms, uint32_t size, const char *
 {
     int i;
     char where[3];
+    int found;
 
     save_stop(vmu);
     g_saved_ok = 0;
@@ -133,9 +184,9 @@ void save_start(vmue_state *vmu, const uint8_t *vms, uint32_t size, const char *
         memcpy(g_orig, vms, size < g_span ? size : g_span);
     snprintf(g_name, sizeof g_name, "PDC%08lX", (unsigned long)g_crc);
     snprintf(g_desc, sizeof g_desc, "%s", desc);
-    strcpy(g_status, "Save: no VMU");
+    no_vmu_status();
 
-    for (i = 0; i < 8; i++)
+    for (i = 0, found = 0; i < 8; i++)
     {
         maple_device_t *d = card(i, where);
         void *buf = NULL;
@@ -143,7 +194,7 @@ void save_start(vmue_state *vmu, const uint8_t *vms, uint32_t size, const char *
         vmu_pkg_t pkg;
         if (!d)
             continue;
-        if (!strcmp(g_status, "Save: no VMU"))
+        if (!found++)
             snprintf(g_status, sizeof g_status, "Save: VMU %s", where);
         if (vmufs_read(d, g_name, &buf, &len) < 0)
             continue;
@@ -236,7 +287,7 @@ static int write_save(vmue_state *vmu)
     if (blocks)
     {
         memcpy(blocks, pkgdata, (size_t)pkglen);
-        strcpy(g_status, "Save: no VMU");
+        no_vmu_status();
         /* the card that has the save already, else the first one it fits on */
         for (c = 0; c < 2 && rv < 0; c++)
             for (i = 0; i < 8 && rv < 0; i++)
