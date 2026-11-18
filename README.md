@@ -172,11 +172,31 @@ Not yet verified against real hardware timing.
   the T1L pulse in 16-bit mode, which made PNA buzz).
 - No serial port, Maple bus, file system in flash bank 1, save states or debugger.
 
-## Not done yet
+## Status and not done yet
 
-- Checked in Flycast (2026-11-15): standalone PNA started from a Ginsu test disc,
-  left after 20 s through GinBoot and came back, in a loop; same for normal mode;
-  the browser lists `/cd`. Not tried yet: the browser on a real disc / SD / IDE,
-  dcload exit, BIOS exit, R copy in standalone, and the GinBoot exit on a console.
+Checked (2026-11-18) in Flycast, and partly in Demul:
+
+- normal mode (theme, splash, browser on `/cd`, VMS and DCI files, play,
+  status icons) and standalone mode;
+- the GinBoot exit on a Ginsu test disc (PotatoDC -> GinBoot -> PotatoDC, in a
+  loop), in both modes;
+- copy to VMU on Flycast's VMU A1 image (progress, verify), and the official
+  BIOS loading path;
+- on the PC: 127 VMS files behave the same with the built-in BIOS and the US,
+  JP and 1999 prototype BIOSes (`host/vmubatch.c`), 24 BIOS checks pass.
+
+Only on a real console (not tried yet): sound, pad input, the theme on a TV,
+the screen mirror and blanking on real VMUs (A1-D1), copy to a real VMU (progress,
+beep, then the game starting from the VMU, PNA included), standalone PotatoDC
+from the Manifest disc back through GinBoot, the BIOS and dcload exits, an
+official BIOS on the Dreamcast, the SD card (browser, `POTATODC` theme folder).
+Demul: the screen cannot be captured there, only its frame counter and VMU
+window were checked.
+
+Not done:
+
+- Keeping game saves: games write their saves into their own file in the
+  emulated flash, which is lost when PotatoDC leaves the program.
 - Building with the Hitachi SHC compiler (the core is written for it but untested there).
-- A file system in flash bank 1 (directory and FAT), for programs that look for their own file.
+- A file system in flash bank 1 (directory and FAT): no program tested needs it.
+- IDE (G1 ATA) support is off by default (`IDE=1`): its probe hangs Demul.
