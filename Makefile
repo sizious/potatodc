@@ -26,6 +26,7 @@
 #   make clean
 #
 # Test builds: AUTOOPEN=1 (normal mode: opens /cd, starts the first file),
+# AUTOPLAY=1 (presses A and the D-pad like test/vmubatch.c),
 # AUTOCOPY=1 (standalone: R then A after 3 s), AUTOCOPY=2 (R only, nothing
 # written), AUTOEXIT=<seconds>, EXTRA_CFLAGS=...
 # Change of VMS, GINBOOT, BIOS or the defines: run "make clean" first.
@@ -35,7 +36,7 @@
 
 B       = build
 TARGET  = $(B)/potatodc.elf
-OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/exitgo.o \
+OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/save.o $(B)/dc/exitgo.o \
           $(B)/core/vmu.o $(B)/core/vmu_hle.o $(B)/core/vmu_dci.o $(B)/romdisk.o
 ROMDISK = $(B)/romdisk
 
@@ -48,6 +49,9 @@ KOS_CFLAGS += -DAUTOCOPY=$(AUTOCOPY)
 endif
 ifdef IDE
 KOS_CFLAGS += -DWITH_IDE
+endif
+ifdef AUTOPLAY
+KOS_CFLAGS += -DAUTOPLAY
 endif
 ifdef AUTOOPEN
 KOS_CFLAGS += -DAUTOOPEN

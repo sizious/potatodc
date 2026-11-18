@@ -94,6 +94,7 @@ static void fm_write(vmue_state *vmu)
     {
         last = vmue_mem_read(vmu, (vmue_u16)(0x80 + i));
         vmu->flash[flash_addr(0, hi, (vmue_u8)(lo + i))] = last;
+        vmu->flash_writes++;
     }
     /* registers as FlashProgramPage leaves them */
     vmu->sfr[SFR_FPR] = 0x00;

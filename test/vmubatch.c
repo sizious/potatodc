@@ -6,7 +6,7 @@
  * Input script: nothing for 2 s, then A for 0.2 s every 3 s, with a D-pad
  * direction in between (up/down/left/right in turn), never MODE/SLEEP.
  * One line per file (tab-separated):
- *   status  bad-call  layout  last-change(s)  distinct-frames  changing-%  blank-%  audio-%  name
+ *   status  bad-call  layout  last-change(s)  distinct-frames  changing-%  blank-%  audio-%  flash-writes  name
  * status: RUN (still running), EXIT (called EXIT_EX), BADCALL (unknown BIOS
  * address, stand-ins only).
  */
@@ -133,13 +133,13 @@ int main(int argc, char **argv)
                 audio_all += m;
             }
         }
-        printf("%s\t%04X\t%s\t%.1f\t%d\t%d\t%d\t%d\t%s\n",
+        printf("%s\t%04X\t%s\t%.1f\t%d\t%d\t%d\t%d\t%lu\t%s\n",
                vmu.status == VMUE_RUNNING ? "RUN" : vmu.status == VMUE_EXITED ? "EXIT" : "BADCALL",
                vmu.status == VMUE_BAD_BIOS_CALL ? vmu.bad_call_pc : 0,
                looks_like_game(vms, n) ? "game" : "data?",
                last_change / 60.0, nseen,
                frame ? changing * 100 / frame : 0, frame ? blank * 100 / frame : 0,
-               audio_all ? (int)(audio_nz * 100 / audio_all) : 0, name);
+               audio_all ? (int)(audio_nz * 100 / audio_all) : 0, (unsigned long)vmu.flash_writes, name);
         fflush(stdout);
     }
     return 0;

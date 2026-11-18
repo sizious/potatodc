@@ -33,6 +33,7 @@
 #include "../core/vmu.h"
 #include "platform.h"
 #include "theme.h"
+#include "save.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -1036,6 +1037,14 @@ static void plan_copy(const vms_file *f)
     c->buf = (uint8_t *)calloc((size_t)c->blocks, VMU_BLOCK_SIZE);
     if (!c->buf) { strcpy(c->line[1], "Out of memory."); goto out; }
     memcpy(c->buf, vms, (size_t)vms_n);
+    if (g_playing && !strcmp(f->path, g_cur.path))
+    {
+        /* the program that is playing: copy it with its saves */
+        uint32_t cur_n;
+        const uint8_t *cur = save_current(&g_vmu, &cur_n);
+        if (cur)
+            memcpy(c->buf, cur, (size_t)c->blocks * VMU_BLOCK_SIZE);
+    }
 
     snprintf(c->line[1], sizeof c->line[1], "%.12s  %.4s, %d block%.1s%.16s", c->fname,
              c->game ? "game" : "data", c->blocks, c->blocks > 1 ? "s" : "",
@@ -1392,7 +1401,8 @@ static void draw_play_text(void)
     char line[80];
     txt_clear();
     txt_line(13, 0xFFFF, g_cur.desc);
-    txt_line(14, GREY, "A/B: A/B  X: MODE  Y: SLEEP");
+    snprintf(line, sizeof line, "X: MODE  Y: SLEEP  %s", save_status());
+    txt_line(14, GREY, line);
     if (g_standalone)
         snprintf(line, sizeof line, "L: sound %s  R: copy to VMU  START: exit", g_muted ? "off" : "on");
     else
@@ -1520,6 +1530,7 @@ static void panel_play(void)
     txt_box(&g_theme.title, 0, g_theme.text, g_cur.desc);
     txt_box(d, 0, g_theme.light, "D-pad, A, B: VMU buttons");
     txt_box(d, 1, g_theme.light, "X: MODE     Y: SLEEP");
+    txt_box(d, 2, g_theme.dim, save_status());
     if (d->lines >= 5)
         txt_box(d, d->lines - 2, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
     snprintf(line, sizeof line, "File: %s", g_cur.name);
@@ -1574,6 +1585,7 @@ static int start_program(void)
         return -1;
     }
     vmue_set_date(&g_vmu, 2026, 11, 15, 12, 0, 0);
+    save_start(&g_vmu, g_vms_data, (uint32_t)n, g_cur.desc);   /* applies its save, if a VMU has one */
     memset(g_level, 0, sizeof g_level);
     memset(g_sent_ok, 0, sizeof g_sent_ok);
     g_playing = 1;
@@ -1711,6 +1723,8 @@ static void run_splash(void)
 
 static void leave(void)
 {
+    if (g_playing)
+        save_stop(&g_vmu);
     clear_real_vmus();
     if (g_stream != SND_STREAM_INVALID)
     {
@@ -1920,8 +1934,23 @@ int main(int argc, char **argv)
             rem = q % 1000000;
             if (down & TRIG_L)
                 g_muted = !g_muted;
+#ifdef AUTOPLAY
+            /* make AUTOPLAY=1 (test): test/vmubatch.c's input, A every 3 s and a
+               D-pad direction in between, from 2 s after the program started */
+            {
+                static const uint32_t pad[4] = { CONT_DPAD_UP, CONT_DPAD_DOWN, CONT_DPAD_LEFT, CONT_DPAD_RIGHT };
+                static int f = 0;
+                int t = ++f % 180;
+                if (f >= 120)
+                {
+                    if (t < 12) btn |= CONT_A;
+                    else if (t >= 90 && t < 102) btn |= pad[(f / 180) & 3];
+                }
+            }
+#endif
             vmue_set_buttons(&g_vmu, map_buttons(btn));
             vmue_run(&g_vmu, (vmue_u32)(q / 1000000));
+            save_poll(&g_vmu, g_copy_screen);   /* 2 s after the game's last flash write */
 
             if (g_standalone && (down & TRIG_R))
             {
@@ -1937,6 +1966,7 @@ int main(int argc, char **argv)
                     printf("exit: %s\n", g_vmu.status == VMUE_RUNNING ? "START" : "the program ended");
                     leave();
                 }
+                save_stop(&g_vmu);              /* writes what is not saved yet */
                 g_playing = 0;
                 clear_real_vmus();
                 selected_file();
@@ -1944,6 +1974,14 @@ int main(int argc, char **argv)
         }
         last_us = now;
 
+        {
+            static char shown[40];
+            if (g_playing && strcmp(shown, save_status()))
+            {
+                snprintf(shown, sizeof shown, "%s", save_status());
+                was_playing = -1;                   /* force a redraw */
+            }
+        }
         if (g_playing != was_playing || g_copy_screen != was_copy || g_muted != was_muted
             || g_sel != was_sel || g_ent != was_ent || (!g_playing && down))
             redraw();

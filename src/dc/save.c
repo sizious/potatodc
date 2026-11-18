@@ -1,0 +1,320 @@
+/*
+ * save.c - keep game saves on a real VMU.
+ *
+ * A VMU game saves into its own file, in flash (FM_WRT_EX, or the BIOS's
+ * flash writes). PotatoDC keeps those changes in a normal VMU data file:
+ *
+ *   name      PDC + 8 hex digits of the CRC-32 of the original program file,
+ *             so every program has its own save, on any memory card
+ *   header    "PotatoDC save", the program's description, a potato icon:
+ *             the Dreamcast's memory card screen shows it like any save
+ *   payload   "PDCS", version, page count, CRC-32 and size of the original
+ *             file, then each changed 128-byte page: u16 index + 128 bytes
+ *
+ * A save is written 2 s after the game's last flash write (a real VMU saves at
+ * once; waiting avoids one write per page), and when the program stops or
+ * PotatoDC exits. When a program starts, the memory cards (A1 ... D2) are
+ * searched for its save; it is applied only if CRC and size match.
+ */
+#include <kos.h>
+#include <dc/vmufs.h>
+#include <dc/vmu_pkg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../core/vmu.h"
+#include "save.h"
+
+#define PAGE            128
+#define SAVE_DELAY_MS   2000
+#define SAVE_MAX_BLOCKS 40          /* refuse bigger saves (a VMU has 200 blocks) */
+
+static uint8_t   *g_orig;           /* the program as loaded (to find changed pages) */
+static uint32_t   g_size, g_crc;
+static uint32_t   g_span;           /* g_size rounded up to whole blocks: what the game may write */
+static char       g_name[13];       /* VMU file name of the save */
+static char       g_desc[33];
+static uint32_t   g_writes_saved;   /* vmu->flash_writes at the last save/load */
+static uint64_t   g_last_change;    /* ms, when flash_writes last moved */
+static uint32_t   g_last_writes;
+static char       g_status[40] = "";
+static uint32_t   g_saved_crc;      /* CRC-32 of the payload on the VMU (skip identical writes) */
+static int        g_saved_ok;
+
+const char *save_status(void) { return g_status; }
+
+static uint32_t crc32(const uint8_t *p, uint32_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    int k;
+    while (n--)
+    {
+        c ^= *p++;
+        for (k = 0; k < 8; k++)
+            c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return ~c;
+}
+
+/* Memory cards, A1 .. D2 */
+static maple_device_t *card(int i, char where[3])
+{
+    maple_device_t *d = maple_enum_dev(i / 2, 1 + i % 2);
+    if (!d || !(d->info.functions & MAPLE_FUNC_MEMCARD))
+        return NULL;
+    where[0] = (char)('A' + i / 2);
+    where[1] = (char)('1' + i % 2);
+    where[2] = 0;
+    return d;
+}
+
+/* 32x32 4-bit icon: a potato (palette ARGB4444) */
+static void potato_icon(vmu_pkg_t *pkg, uint8_t icon[512])
+{
+    static const uint16_t pal[16] = {
+        0x0000, 0xF321, 0xF853, 0xFA74, 0xFC96, 0xF532, 0xFFFF
+    };
+    int x, y;
+    memcpy(pkg->icon_pal, pal, sizeof pal);
+    for (y = 0; y < 32; y++)
+        for (x = 0; x < 32; x++)
+        {
+            /* tilted ellipse, a lighter top-left, three eyes */
+            float dx = (x - 16.0f) / 13.5f, dy = (y - 17.0f) / 10.0f;
+            float r = dx * dx + dy * dy + 0.25f * dx * dy;
+            int c = 0;
+            if (r < 1.0f)       c = 2;
+            if (r < 0.82f)      c = 3;
+            if (r < 0.82f && dx + dy < -0.45f) c = 4;
+            if (r >= 0.82f && r < 1.0f && dx + dy > 0.3f) c = 1;
+            if ((x == 11 && y == 14) || (x == 20 && y == 20) || (x == 22 && y == 12)) c = 5;
+            if (x == 10 && y == 13 && c) c = 6;
+            if (x & 1) icon[(y * 32 + x) / 2] |= (uint8_t)c;
+            else       icon[(y * 32 + x) / 2] = (uint8_t)(c << 4);
+        }
+}
+
+/* Apply a save payload; 1 if it was for this program */
+static int apply(vmue_state *vmu, const uint8_t *p, int n)
+{
+    int pages, i;
+    if (n < 16 || memcmp(p, "PDCS", 4) || p[4] != 1)
+        return 0;
+    pages = p[6] | (p[7] << 8);
+    if ((uint32_t)(p[8] | (p[9] << 8) | (p[10] << 16) | ((uint32_t)p[11] << 24)) != g_crc
+        || (uint32_t)(p[12] | (p[13] << 8) | (p[14] << 16) | ((uint32_t)p[15] << 24)) != g_size
+        || n < 16 + pages * (2 + PAGE))
+        return 0;
+    for (i = 0; i < pages; i++)
+    {
+        const uint8_t *e = p + 16 + i * (2 + PAGE);
+        uint32_t at = (uint32_t)(e[0] | (e[1] << 8)) * PAGE;
+        if (at + PAGE <= g_span)
+            memcpy(vmu->flash + at, e + 2, PAGE);
+    }
+    return 1;
+}
+
+void save_start(vmue_state *vmu, const uint8_t *vms, uint32_t size, const char *desc)
+{
+    int i;
+    char where[3];
+
+    save_stop(vmu);
+    g_saved_ok = 0;
+    g_size = size;
+    g_crc = crc32(vms, size);
+    g_span = (size + 511) & ~511u;
+    if (g_span > 0x10000)
+        g_span = 0x10000;
+    g_orig = (uint8_t *)calloc(1, g_span);
+    if (g_orig)
+        memcpy(g_orig, vms, size < g_span ? size : g_span);
+    snprintf(g_name, sizeof g_name, "PDC%08lX", (unsigned long)g_crc);
+    snprintf(g_desc, sizeof g_desc, "%s", desc);
+    strcpy(g_status, "Save: no VMU");
+
+    for (i = 0; i < 8; i++)
+    {
+        maple_device_t *d = card(i, where);
+        void *buf = NULL;
+        int len = 0;
+        vmu_pkg_t pkg;
+        if (!d)
+            continue;
+        if (!strcmp(g_status, "Save: no VMU"))
+            snprintf(g_status, sizeof g_status, "Save: VMU %s", where);
+        if (vmufs_read(d, g_name, &buf, &len) < 0)
+            continue;
+        if (vmu_pkg_parse((uint8_t *)buf, (size_t)len, &pkg) == 0 && apply(vmu, pkg.data, pkg.data_len))
+        {
+            snprintf(g_status, sizeof g_status, "Save: loaded, VMU %s", where);
+            g_saved_crc = crc32(pkg.data, (uint32_t)pkg.data_len);
+            g_saved_ok = 1;
+            printf("save: %s loaded from VMU %s\n", g_name, where);
+            free(buf);
+            break;
+        }
+        free(buf);
+    }
+    g_writes_saved = g_last_writes = vmu->flash_writes;
+    g_last_change = 0;
+}
+
+/* forget the payload CRC when a new program starts (set in save_start) */
+
+/* Build and write the save now; returns 0 written, 1 nothing to write
+   (identical to the save on the VMU), -1 failed */
+static int write_save(vmue_state *vmu)
+{
+    uint32_t pages = g_span / PAGE, i, changed = 0;
+    uint8_t *payload, *p, *pkgdata = NULL, *blocks;
+    uint8_t icon[512];
+    int pkglen = 0, rv = -1, c, size;
+    vmu_pkg_t pkg;
+    char where[3];
+
+    if (!g_orig)
+        return -1;
+    for (i = 0; i < pages; i++)
+        if (memcmp(vmu->flash + i * PAGE, g_orig + i * PAGE, PAGE))
+            changed++;
+    payload = (uint8_t *)malloc(16 + changed * (2 + PAGE));
+    if (!payload)
+        return -1;
+    memcpy(payload, "PDCS", 4);
+    payload[4] = 1; payload[5] = 0;
+    payload[6] = (uint8_t)changed; payload[7] = (uint8_t)(changed >> 8);
+    for (c = 0; c < 4; c++)
+    {
+        payload[8 + c] = (uint8_t)(g_crc >> (8 * c));
+        payload[12 + c] = (uint8_t)(g_size >> (8 * c));
+    }
+    p = payload + 16;
+    for (i = 0; i < pages; i++)
+        if (memcmp(vmu->flash + i * PAGE, g_orig + i * PAGE, PAGE))
+        {
+            p[0] = (uint8_t)i; p[1] = (uint8_t)(i >> 8);
+            memcpy(p + 2, vmu->flash + i * PAGE, PAGE);
+            p += 2 + PAGE;
+        }
+
+    if (g_saved_ok && crc32(payload, (uint32_t)(p - payload)) == g_saved_crc)
+    {
+        free(payload);                      /* same as the save on the VMU: no write */
+        return 1;
+    }
+
+    memset(&pkg, 0, sizeof pkg);
+    strcpy(pkg.desc_short, "PotatoDC save");
+    snprintf(pkg.desc_long, sizeof pkg.desc_long, "%s", g_desc);
+    strcpy(pkg.app_id, "POTATODC");
+    pkg.icon_cnt = 1;
+    pkg.icon_anim_speed = 0;
+    pkg.eyecatch_type = VMUPKG_EC_NONE;
+    pkg.data_len = (int)(p - payload);
+    pkg.data = payload;
+    memset(icon, 0, sizeof icon);
+    potato_icon(&pkg, icon);
+    pkg.icon_data = icon;
+
+    if (vmu_pkg_build(&pkg, &pkgdata, &pkglen) < 0)
+    {
+        free(payload);
+        strcpy(g_status, "Save: failed");
+        return -1;
+    }
+    size = (pkglen + 511) & ~511;
+    if (size / 512 > SAVE_MAX_BLOCKS)
+    {
+        snprintf(g_status, sizeof g_status, "Save: too big (%d blocks)", size / 512);
+        free(pkgdata); free(payload);
+        return -1;
+    }
+    blocks = (uint8_t *)calloc(1, (size_t)size);
+    if (blocks)
+    {
+        memcpy(blocks, pkgdata, (size_t)pkglen);
+        strcpy(g_status, "Save: no VMU");
+        /* the card that has the save already, else the first one it fits on */
+        for (c = 0; c < 2 && rv < 0; c++)
+            for (i = 0; i < 8 && rv < 0; i++)
+            {
+                maple_device_t *d = card((int)i, where);
+                vmu_dir_t *ents = NULL;
+                int nents = 0, has = 0, k;
+                if (!d)
+                    continue;
+                if (vmufs_readdir(d, &ents, &nents) == 0)
+                    for (k = 0; k < nents; k++)
+                        if (ents[k].filetype && !strncmp(ents[k].filename, g_name, 12))
+                            has = 1;
+                free(ents);
+                if (c == 0 && !has)
+                    continue;
+                if (vmufs_write(d, g_name, blocks, size, VMUFS_OVERWRITE) == 0)
+                {
+                    rv = 0;
+                    g_saved_crc = crc32(pkg.data, (uint32_t)pkg.data_len);
+                    g_saved_ok = 1;
+                    snprintf(g_status, sizeof g_status, "Save: saved, VMU %s", where);
+                    printf("save: %s (%lu pages, %d blocks) on VMU %s\n", g_name,
+                           (unsigned long)changed, size / 512, where);
+                }
+                else
+                    snprintf(g_status, sizeof g_status, "Save: VMU %s full?", where);
+            }
+        free(blocks);
+    }
+    free(pkgdata);
+    free(payload);
+    return rv;
+}
+
+int save_poll(vmue_state *vmu, int busy)
+{
+    uint64_t now = timer_ms_gettime64();
+    if (!g_orig)
+        return 0;
+    if (vmu->flash_writes != g_last_writes)
+    {
+        g_last_writes = vmu->flash_writes;
+        g_last_change = now;
+    }
+    if (!busy && g_last_writes != g_writes_saved && now - g_last_change >= SAVE_DELAY_MS)
+        return save_flush(vmu);
+    return 0;
+}
+
+int save_flush(vmue_state *vmu)
+{
+    char before[sizeof g_status];
+    int rv;
+    if (!g_orig || vmu->flash_writes == g_writes_saved)
+        return 0;
+    g_writes_saved = vmu->flash_writes;          /* even on failure: no retry loop */
+    memcpy(before, g_status, sizeof before);
+    strcpy(g_status, "Saving...");
+    rv = write_save(vmu);
+    if (rv == 1)
+        memcpy(g_status, before, sizeof before); /* unchanged: keep what was shown */
+    return rv == 0 ? 1 : rv == 1 ? 0 : -1;
+}
+
+void save_stop(vmue_state *vmu)
+{
+    if (g_orig)
+        save_flush(vmu);
+    free(g_orig);
+    g_orig = NULL;
+}
+
+/* The program's current file, saves included (for copy to VMU) */
+const uint8_t *save_current(const vmue_state *vmu, uint32_t *size)
+{
+    if (!g_orig)
+        return NULL;
+    *size = g_size;
+    return vmu->flash;
+}

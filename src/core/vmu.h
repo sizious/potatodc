@@ -99,6 +99,7 @@ typedef struct vmue_state
     vmue_u8  buttons;                /* host button state, VMUE_BTN_* */
     vmue_u8  status;                 /* VMUE_RUNNING / VMUE_EXITED / VMUE_BAD_BIOS_CALL */
     vmue_u16 bad_call_pc;
+    vmue_u32 flash_writes;           /* flash bytes written since the game was loaded (saves) */
 } vmue_state;
 
 /* Lifecycle */

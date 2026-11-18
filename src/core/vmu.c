@@ -679,6 +679,7 @@ static void stf(vmue_state *vmu)
     {
         vmue_u32 a17 = a16 | ((vmu->sfr[SFR_FPR] & 0x01) ? 0x10000L : 0);
         vmu->flash[a17] = v;
+        vmu->flash_writes++;
         vmu->flash_seq++;
         if (vmu->flash_seq == 3 + 128)
             vmu->flash_seq = 0;

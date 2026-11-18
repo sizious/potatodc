@@ -37,6 +37,7 @@ Other options: `THEME=dir` (or `THEME=` for none), `BKGND=` / `FONT=`,
 `BIOS=dump.bin`, `IDE=1`; see the top of the `Makefile`. Run `make clean`
 after changing `VMS`, `GINBOOT`, `BIOS` or the test defines. Test options:
 `AUTOOPEN=1` (normal mode: opens `/cd` and starts the first file),
+`AUTOPLAY=1` (presses A and the D-pad like `test/vmubatch.c`),
 `AUTOCOPY=1` (standalone: R then A after 3 s), `AUTOCOPY=2` (R only, nothing
 written), `AUTOEXIT=<seconds>` (leave by itself), `EXTRA_CFLAGS=...`.
 
@@ -71,6 +72,24 @@ The mode is chosen at start-up from the romdisk:
 Playing: D-pad, A, B as on the VMU, X = MODE, Y = SLEEP, L trigger = sound
 on/off, START = back to the browser (normal mode). Every controller plays
 (buttons combined).
+
+## Game saves
+
+Games save into their own file in flash. PotatoDC keeps those changes on a real
+VMU (`src/dc/save.c`), as a normal data file the Dreamcast's memory card screen
+shows: "PotatoDC save", the program's description and a potato icon, named
+`PDC` + 8 hex digits of the CRC-32 of the original program file (one save per
+program, on any card). It holds only the 128-byte pages that differ from the
+original file (a few pages: usually 2 blocks; more than 40 blocks is refused).
+
+- **Written** 2 s after the game's last flash write, and when the program stops
+  or PotatoDC exits; an identical save is not rewritten. It goes to the card
+  that already has it, else the first card (A1 ... D2) it fits on.
+- **Loaded** when the program starts: every card is searched; the save is used
+  only if its CRC and size match the program file.
+- **Copy to VMU** of the program that is playing copies it with its saves.
+- The play screen shows "Save: VMU A1", "Save: loaded, VMU A1", "Save: saved,
+  VMU A1", "Save: no VMU", or the error. Without a VMU nothing is kept.
 
 ## Leaving PotatoDC
 
@@ -178,6 +197,7 @@ file.
 | `src/core/vmu_dci.c` | DCI files (Nexus card dumps): directory entry + byte-swapped data, decoded to VMS |
 | `src/dc/main.c` | Frontend: modes, browser, screens, splash, copy to VMU, VMU mirror |
 | `src/dc/theme.c` | Themes: THEME.INI, PVR images, font, icons |
+| `src/dc/save.c` | Game saves on a real VMU |
 | `src/dc/platform.c`, `src/dc/exitgo.s` | Storage mounts and the three exits (GinBoot hand-over) |
 | `test/vmurun.c` | Runs a program headless: PNG contact sheet, WAV, raw LCD frames |
 | `test/vmubatch.c` | Runs many programs headless, one line each (status, freeze, blank, sound) |
@@ -249,7 +269,8 @@ Checked (2026-11-18) in Flycast, and partly in Demul:
   status icons) and standalone mode;
 - the GinBoot exit on a Ginsu test disc (PotatoDC -> GinBoot -> PotatoDC, in a
   loop), in both modes;
-- copy to VMU on Flycast's VMU A1 image (progress, verify), and the official
+- copy to VMU on Flycast's VMU A1 image (progress, verify), game saves
+  (TrickStyleJr saved, then loaded again on the next start), and the official
   BIOS loading path;
 - on the PC: 127 VMS files behave the same with the built-in BIOS and the US,
   JP and 1999 prototype BIOSes, 24 BIOS checks pass.
@@ -258,14 +279,13 @@ Only on a real console (not tried yet): sound, pad input, the theme on a TV,
 the screen mirror and blanking on real VMUs (A1-D1), copy to a real VMU (progress,
 beep, then the game starting from the VMU, PNA included), standalone PotatoDC
 from the Manifest disc back through GinBoot, the BIOS and dcload exits, an
-official BIOS on the Dreamcast, the SD card (browser, `POTATODC` theme folder).
+official BIOS on the Dreamcast, the SD card (browser, `POTATODC` theme folder),
+game saves on a real VMU (and how the Dreamcast's memory card screen shows them).
 Demul: the screen cannot be captured there, only its frame counter and VMU
 window were checked.
 
 Not done:
 
-- Keeping game saves: games write their saves into their own file in the
-  emulated flash, which is lost when PotatoDC leaves the program.
 - Building with the Hitachi SHC compiler (the core is written for it but untested there).
 - A file system in flash bank 1 (directory and FAT): no program tested needs it.
 - IDE (G1 ATA) support is off by default (`IDE=1`): its probe hangs Demul.
