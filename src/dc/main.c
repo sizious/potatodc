@@ -151,10 +151,17 @@ static int ends_with(const char *s, const char *ext)
     return 1;
 }
 
-/* Programs PotatoDC lists and plays: .VMS, and .DCI (Nexus card dumps) */
+/* Programs PotatoDC lists and plays: .VMS, .DCI (Nexus card dumps) and
+   .VMU (a whole VMU's flash: its game is played) */
 static int is_program_file(const char *s)
 {
-    return ends_with(s, ".vms") || ends_with(s, ".dci");
+    return ends_with(s, ".vms") || ends_with(s, ".dci") || ends_with(s, ".vmu");
+}
+
+/* A container (.DCI, .VMU) that carries its own directory entry */
+static int has_dirent(const char *s)
+{
+    return ends_with(s, ".dci") || ends_with(s, ".vmu");
 }
 
 static long load_file(const char *path, uint8_t **out)
@@ -196,11 +203,22 @@ static long load_program(const char *path, uint8_t **out, vmue_dci_info *info)
     if (info)
         memset(info, 0, sizeof *info);
     *out = raw;
-    if (n < 0 || !ends_with(path, ".dci"))
+    if (n < 0 || !has_dirent(path))
         return n;
     *out = NULL;
     vms = (uint8_t *)malloc((size_t)n);
-    if (!vms || vmue_dci_decode(raw, (vmue_u32)n, vms, (vmue_u32)n, &size, info) != 0)
+    if (ends_with(path, ".vmu"))
+    {
+        int rv = vms ? vmue_vmu_extract_game(raw, (vmue_u32)n, vms, (vmue_u32)n, &size, info) : -1;
+        if (rv != 0)
+        {
+            printf("%s: %s\n", path, rv == -2 ? "this VMU holds no game" : "not a 128 KB VMU image");
+            free(vms);
+            free(raw);
+            return -1;
+        }
+    }
+    else if (!vms || vmue_dci_decode(raw, (vmue_u32)n, vms, (vmue_u32)n, &size, info) != 0)
     {
         printf("%s: not a DCI file\n", path);
         free(vms);
@@ -231,7 +249,7 @@ static void read_description(vms_file *vf)
     long n;
     int i;
 
-    if (ends_with(vf->path, ".dci"))
+    if (has_dirent(vf->path))
     {
         vmue_dci_info info;
         n = load_program(vf->path, &data, &info);
@@ -305,6 +323,47 @@ static void load_bios(int all_devices)
     }
     if (!g_bios)
         printf("bios: none found, using the built-in stand-ins\n");
+}
+
+/*
+ * Standalone from the disc: when a Ginsu menu started PotatoDC, look next to
+ * its own binary for a program with the same name: \VMU_001\PNA.BIN plays
+ * PNA.VMS (with PNA.VMI for the description), else PNA.DCI, else PNA.VMU.
+ * One POTATODC.BIN, copied under each program's name, then serves them all.
+ */
+static int find_external(vms_file *vf)
+{
+    static const char *const ext[] = { ".VMS", ".DCI", ".VMU", ".vms", ".dci", ".vmu" };
+    char self[256], dir[256], name[64];
+    char *slash, *dot;
+    unsigned i;
+
+    if (!ginsu_self_path(self, sizeof self))
+        return 0;
+    slash = strrchr(self, '/');
+    if (!slash)
+        return 0;
+    *slash = 0;
+    snprintf(dir, sizeof dir, "%s", self);
+    dot = strrchr(slash + 1, '.');
+    if (dot)
+        *dot = 0;
+    for (i = 0; i < sizeof ext / sizeof ext[0]; i++)
+    {
+        char path[320];
+        FILE *f;
+        snprintf(name, sizeof name, "%.50s%s", slash + 1, ext[i]);
+        snprintf(path, sizeof path, "%s/%s", dir, name);
+        f = fopen(path, "rb");
+        if (!f)
+            continue;
+        fclose(f);
+        make_file(vf, dir, name);
+        printf("standalone: %s, next to the binary\n", vf->path);
+        return 1;
+    }
+    printf("standalone: no %s.VMS / .DCI / .VMU in %s\n", slash + 1, dir);
+    return 0;
 }
 
 static int find_embedded(vms_file *vf)
@@ -2103,7 +2162,7 @@ int main(int argc, char **argv)
         snd_stream_start(g_stream, AUDIO_RATE, 0);
 
     printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast\n");
-    g_standalone = find_embedded(&g_cur);
+    g_standalone = find_embedded(&g_cur) || find_external(&g_cur);
     if (g_standalone)
     {
         load_bios(0);                       /* romdisk only: never touch the disc */

@@ -1,6 +1,6 @@
 #!/bin/sh
 # ---------------------------------------------------------------------------
-#  tools/make_test_disc.sh [file.VMS|file.DCI]     (run from the repository root)
+#  tools/make_test_disc.sh [file.VMS|file.DCI|file.VMU]   (run from the repository root)
 #
 #  Builds build/testdisc/potatodc-ginsu.cdi: a minimal Ginsu disc (GinBoot +
 #  GINSU.INI) whose first app is PotatoDC in standalone mode, with GinBoot
@@ -9,6 +9,10 @@
 #  the menu disc.
 #
 #    MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh samples/PNA.VMS
+#
+#  EXTERNAL=1: the program is not built in. PotatoDC is copied as NAME.BIN
+#  next to the file (NAME.VMS + NAME.VMI, NAME.DCI or NAME.VMU) and finds it
+#  through the Ginsu launch context.
 #
 #  MENU_DISC and GINBOOT_BIN can be set to other places.
 # ---------------------------------------------------------------------------
@@ -34,17 +38,30 @@ msinfo=$("$MKDCDISC" --print-msinfo --quiet) || fail "no MSINFO"
 "$BINHACK64" binhack-boot "$OUT/1ST_READ.BIN" "$msinfo" || exit 1
 
 # GinBoot as it is on this disc (binhacked with its MSINFO) is the exit
-make VMS="$VMS" GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
-cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/POTATODC.BIN" || exit 1
-cat > "$OUT/cd_root/GINSU.INI" <<'EOF'
+if [ -n "$EXTERNAL" ]; then
+    base=$(basename "$VMS")
+    name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
+    make GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
+    cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/$name.BIN" || exit 1
+    ext=$(echo "${base##*.}" | tr 'a-z' 'A-Z')
+    cp "$VMS" "$OUT/cd_root/POTATODC/$name.$ext" || exit 1
+    for e in VMI vmi; do
+        [ -f "${VMS%.*}.$e" ] && cp "${VMS%.*}.$e" "$OUT/cd_root/POTATODC/$name.VMI"
+    done
+else
+    name=POTATODC
+    make VMS="$VMS" GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
+    cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/POTATODC.BIN" || exit 1
+fi
+cat > "$OUT/cd_root/GINSU.INI" <<EOF
 [GINSU]
 Ginsu.FirstApp       = POTATODC
 Ginsu.DefaultApp     = POTATODC
-Ginsu.XferExecutable = \GINXFER.BIN
+Ginsu.XferExecutable = \\GINXFER.BIN
 
 [POTATODC]
-Ginsu.Path           = \POTATODC
-Ginsu.Command        = \POTATODC\POTATODC.BIN
+Ginsu.Path           = \\POTATODC
+Ginsu.Command        = \\POTATODC\\$name.BIN
 EOF
 
 "$MKDCDISC" --allow-overwrite --disable-data-track-padding \
@@ -53,4 +70,5 @@ EOF
     --directory-contents "$OUT/cd_root" \
     --bootstrap "$OUT/cd_root/IP.BIN" \
     --volume-label POTATODC_TEST || exit 1
+ls "$OUT/cd_root/POTATODC"
 echo "Done: $OUT/potatodc-ginsu.cdi"

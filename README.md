@@ -13,8 +13,9 @@ VMU emulator for the PC, rewritten to run on the Dreamcast.
 
 ## Features
 
-- Plays VMU programs: `.VMS` files (with their `.VMI` when there is one) and
-  `.DCI` files (Nexus memory card dumps)
+- Plays VMU programs: `.VMS` files (with their `.VMI` when there is one),
+  `.DCI` files (Nexus memory card dumps) and `.VMU` files (a whole VMU's
+  memory: the game in it is played)
 - Works without Sega's VMU BIOS; an official BIOS dump can be added if you
   have one
 - Sound, and the VMU's status icons (file, game, clock, flash) under the screen
@@ -120,6 +121,17 @@ put the theme files you want to change in it, as PNG (or PVR) images:
 `CREDITS.TXT`. Each file replaces the one built into PotatoDC; the others stay
 as they are. The SD card wins over the disc. One-program discs only use their
 built-in theme. See [themes/README.md](themes/README.md) for the details.
+
+## One PotatoDC for a whole compilation (Ginsu discs)
+
+On a disc with a Ginsu menu (like the DreamAgain Intro Collection), PotatoDC
+can be copied once per VMU program, each copy named after its program. When
+the menu starts `\VMU\PNA.BIN`, PotatoDC looks next to itself for
+`PNA.VMS` (with `PNA.VMI`), then `PNA.DCI`, then `PNA.VMU`, and plays it
+straight away. The program doesn't have to be built in, so a single
+`POTATODC.BIN` serves every VMU program on the disc. Build it once with the
+menu disc's GinBoot (see [docs/TECHNICAL.md](docs/TECHNICAL.md)), so that
+leaving the program returns to the menu.
 
 ## Leaving PotatoDC
 

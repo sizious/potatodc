@@ -151,6 +151,13 @@ int     vmue_is_dci(const vmue_u8 *data, vmue_u32 size);
 int     vmue_dci_decode(const vmue_u8 *dci, vmue_u32 size, vmue_u8 *vms, vmue_u32 vms_max,
                         vmue_u32 *vms_size, vmue_dci_info *info);
 
+/* .VMU files (a whole VMU's flash, 128 KB, vmu_image.c): copies the game it
+   holds to vms (its blocks, following the FAT) and fills info from its
+   directory entry. Returns 0, -1 if it is not a formatted 128 KB image (or
+   does not fit vms_max), -2 if the VMU holds no game. */
+int     vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_u32 vms_max,
+                              vmue_u32 *vms_size, vmue_dci_info *info);
+
 /* Internal helpers shared with vmu_hle.c */
 vmue_u8  vmue_mem_read(vmue_state *vmu, vmue_u16 addr);
 void    vmue_mem_write(vmue_state *vmu, vmue_u16 addr, vmue_u8 value);

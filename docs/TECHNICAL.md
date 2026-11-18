@@ -23,6 +23,7 @@ checked. For using it, see the [README](../README.md).
 | `src/core/vmu.c` | CPU (LC86K87), memory map, SFRs, timers T0/T1/base timer, interrupts, LCD, audio |
 | `src/core/vmu_hle.c` | C stand-ins for the BIOS calls ($100 write, $110 verify, $120 read, $130 clock tick, $140 sleep, $1F0 exit) |
 | `src/core/vmu_dci.c` | DCI files (Nexus card dumps): directory entry + byte-swapped data, decoded to VMS |
+| `src/core/vmu_image.c` | VMU files (whole 128 KB flash): the game found through the root block, directory and FAT |
 | `src/dc/main.c` | Frontend: modes, browser, screens, splash, copy to VMU, VMU mirror |
 | `src/dc/theme.c` | Themes: THEME.INI, PVR images, font, icons |
 | `src/dc/save.c` | Game saves on a real VMU |
@@ -62,7 +63,8 @@ after changing `VMS`, `GINBOOT`, `BIOS` or the test defines. Test options:
 `AUTOCOPY=1` (standalone: R then A after 3 s), `AUTOCOPY=2` (R only, nothing
 written), `AUTOEXIT=<seconds>` (leave by itself), `EXTRA_CFLAGS=...`.
 
-`tools/make_test_disc.sh [file.VMS]` builds `build/testdisc/potatodc-ginsu.cdi`,
+`tools/make_test_disc.sh [file.VMS]` (`EXTERNAL=1`: program next to the
+binary, see below) builds `build/testdisc/potatodc-ginsu.cdi`,
 a minimal Ginsu disc (GinBoot from the menu disc + a GINSU.INI whose first app
 is PotatoDC in standalone mode, GinBoot embedded as the exit). Leaving
 PotatoDC shows GinBoot's splash, then PotatoDC again. Extra make options:
@@ -79,9 +81,27 @@ GD-ROM's bus and waits for BSY with no timeout, which hung PotatoDC on a black
 screen in Demul.
 
 Programs are `.VMS` files (with an optional `.VMI` for the description and VMU
-file name) or `.DCI` files (Nexus card dumps: the 32-byte directory entry
+file name), `.DCI` files (Nexus card dumps: the 32-byte directory entry
 gives the name, type and copy protection, the VMS header the description; the
-data has every group of 4 bytes reversed).
+data has every group of 4 bytes reversed) or `.VMU` files (a whole VMU's
+flash, 128 KB: `src/core/vmu_image.c` finds the game's directory entry
+through the root block, follows its FAT chain and plays it like a VMS; a VMU
+holding only data files is refused).
+
+**Standalone from the disc.** Standalone mode also starts when the romdisk
+holds no program but a Ginsu menu started PotatoDC and a program with its
+name sits next to it. GINXFER.BIN copies the launch context into the first
+`GINSU_COMMAND_XFER` block it finds in the binary it starts (Katana's
+`ginsu.h`: 0x2000 bytes, `'GINS'`, version 1, verify `$3AC59E76`, size
+`$2000`); PotatoDC carries an empty one (`g_ginsu_context`,
+`src/dc/platform.c`), the only `SNIG` in the binary (GinBoot is stored
+inverted, and the code compares the version, verify and size fields, not the
+header, so that no copy of the header sits in the literal pool). Its
+`gcx_CmdLine` is `Ginsu.Command`, e.g. `\VMU\PNA.BIN`: PotatoDC then tries
+`/cd/VMU/PNA.VMS` (+ `PNA.VMI`), `PNA.DCI`, `PNA.VMU`. Build such a binary
+with `make GINBOOT=.../1ST_READ.BIN bin` (no `VMS=`) and copy it once per
+program. `EXTERNAL=1 tools/make_test_disc.sh samples/PNA.VMS` builds a test
+disc that way (checked in Flycast: found, played, exit to GinBoot and back).
 
 ## Controls and menu
 

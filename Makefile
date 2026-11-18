@@ -38,7 +38,7 @@
 B       = build
 TARGET  = $(B)/potatodc.elf
 OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/save.o $(B)/dc/exitgo.o \
-          $(B)/core/vmu.o $(B)/core/vmu_hle.o $(B)/core/vmu_dci.o $(B)/romdisk.o
+          $(B)/core/vmu.o $(B)/core/vmu_hle.o $(B)/core/vmu_dci.o $(B)/core/vmu_image.o $(B)/romdisk.o
 ROMDISK = $(B)/romdisk
 
 ifdef GINBOOT
@@ -142,7 +142,7 @@ run: $(TARGET)
 
 # Host tools (the shell's own gcc): see test/. hletest runs the BIOS checks.
 HOSTCC   ?= gcc
-CORE_SRC  = src/core/vmu.c src/core/vmu_hle.c src/core/vmu_dci.c
+CORE_SRC  = src/core/vmu.c src/core/vmu_hle.c src/core/vmu_dci.c src/core/vmu_image.c
 
 test:
 	@mkdir -p $(B)/test

@@ -76,6 +76,59 @@ int storage_has_dcload(void)
 }
 
 /* ---------------------------------------------------------------------- */
+/* Ginsu launch context                                                    */
+/* ---------------------------------------------------------------------- */
+/*
+ * When a Ginsu menu (Manifest) starts a program, GINXFER.BIN searches the
+ * loaded binary for a GINSU_COMMAND_XFER block (Katana's ginsu.h: 0x2000
+ * bytes starting with 'GINS', version 1, verify $3AC59E76, size $2000) and
+ * copies the launch context into it: the command line (Ginsu.Command, the
+ * program's own path, e.g. "\VMU_001\PNA.BIN") and the working directory.
+ * PotatoDC carries an empty one; it stays empty when nothing filled it.
+ */
+typedef struct
+{
+    uint32_t header, version, verify, size;
+    uint32_t load_addr, load_sectors, first_gdda, launch_via_xfer, exec_fn;
+    uint32_t pad[7];
+    char     run_default[64];       /* $040 */
+    char     xfer_program[64];      /* $080 */
+    char     base_path[64];         /* $0C0 */
+    char     cmdline[256];          /* $100 */
+    char     user_data[256];        /* $200 */
+    char     corner_icon[64];       /* $300 */
+    char     path_default[64];      /* $340 */
+    char     reserved[0x2000 - 0x380];
+} ginsu_context;
+
+volatile ginsu_context g_ginsu_context __attribute__((aligned(32), used)) = {
+    0x47494E53u /* 'GINS' */, 1, 0x3AC59E76u, 0x2000
+};
+
+int ginsu_self_path(char *out, size_t size)
+{
+    char cmd[256];
+    size_t i, n = 0;
+    const volatile char *s = g_ginsu_context.cmdline;
+
+    /* (the header is not compared: its value would then also sit in the
+       code's literal pool, a second "SNIG" GINXFER could mistake for ours) */
+    if (g_ginsu_context.version != 1 || g_ginsu_context.verify != 0x3AC59E76u
+        || g_ginsu_context.size != 0x2000 || !s[0])
+        return 0;
+    while (*s == ' ' || *s == '"')
+        s++;
+    for (i = 0; i < sizeof cmd - 1 && s[i] && s[i] != '"' && s[i] != ' '; i++)
+        cmd[n++] = s[i] == '\\' ? '/' : s[i];
+    cmd[n] = 0;
+    if (!n)
+        return 0;
+    snprintf(out, size, "/cd%s%s", cmd[0] == '/' ? "" : "/", cmd);
+    printf("ginsu: started as %s (base path \"%s\")\n", out, (const char *)g_ginsu_context.base_path);
+    return 1;
+}
+
+/* ---------------------------------------------------------------------- */
 /* GinBoot                                                                 */
 /* ---------------------------------------------------------------------- */
 
