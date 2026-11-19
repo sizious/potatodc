@@ -11,7 +11,7 @@ checked. For using it, see the [README](../README.md).
 | `src/dc/` | Dreamcast frontend (KallistiOS): modes, browser, themes, saves, copy to VMU, exits |
 | `test/` | PC test tools for the core (`make test`) |
 | `tools/` | Build and asset scripts (Python, sh) |
-| `themes/` | Themes; `dreamagain/` is the default (see [themes/README.md](../themes/README.md)) |
+| `themes/` | Themes; `default/` is the default (see [themes/README.md](../themes/README.md)) |
 | `samples/` | Not in the repository (ignored): VMS/DCI files for testing, put on the disc by `make cdi` when present |
 | `Makefile` | Builds everything into `build/` |
 
@@ -125,7 +125,7 @@ replaces the one loaded before (so SD wins), and a `THEME.INI` replaces the
 layout (over the defaults). For each image it takes `NAME.PVR`, else
 `NAME.PNG` (else `name.png`). PNGs are decoded with libpng's simplified API
 (`png_image_*`, RGBA) and converted like `tools/png2pvr.py` does: `BKGND` /
-`SPLASH` 640x480 into a 1024x512 RGB565 texture drawn 1:1, or any power-of-two
+`MENU` / `CREDITS` / `SPLASH` 640x480 into a 1024x512 RGB565 texture drawn 1:1, or any power-of-two
 size stretched; `FONT` 512x512 and icons (power-of-two sizes) as ARGB4444. All
 are uploaded non-twiddled. Other sizes are skipped with a message on the serial
 console.

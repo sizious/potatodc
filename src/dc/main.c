@@ -1327,7 +1327,8 @@ static void render_frame(void)
     }
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
-    if (!theme_draw_background(1.0f))
+    if (!theme_draw_background(g_copy_screen ? BG_MENU : g_menu == 2 ? BG_CREDITS : g_menu ? BG_MENU
+                               : g_playing ? BG_PLAY : BG_MENU, 1.0f))
         quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
     if (g_playing && !g_copy_screen && !g_menu)
     {
@@ -1499,9 +1500,11 @@ static void help_bar(const help_item *items, int n)
     }
 }
 
-static void panel_sound_exit(int show_exit)
+/* Info panel (lines 0 = hidden) */
+static void panel_sound_exit(const theme_box *b, int show_exit)
 {
-    const theme_box *b = &g_theme.info;
+    if (b->lines < 1)
+        return;
     txt_box(b, 0, g_theme.dim, "Sound:");
     txt_box(b, 1, g_theme.highlight, g_muted ? "off" : "on");
     if (show_exit && b->lines >= 5)
@@ -1515,7 +1518,10 @@ static void panel_description(const char *desc, int max_lines)
 {
     char lines[6][52];
     const theme_box *b = &g_theme.desc;
-    int i, n = wrap(desc, b->cols, lines, max_lines < 6 ? max_lines : 6);
+    int i, n;
+    if (max_lines < 1)
+        return;
+    n = wrap(desc, b->cols, lines, max_lines < 6 ? max_lines : 6);
     for (i = 0; i < n; i++)
         txt_box(b, i, g_theme.text, lines[i]);
 }
@@ -1561,7 +1567,9 @@ static void panel_browser(void)
     }
 
     sel = selected_file();
-    if (sel)
+    if (d->lines < 1)
+        ;                                           /* no description panel */
+    else if (sel)
     {
         panel_description(sel->desc, d->lines > 2 ? d->lines - 2 : 1);
         snprintf(line, sizeof line, "File: %s", sel->name);
@@ -1569,7 +1577,7 @@ static void panel_browser(void)
     }
     else if (g_nent > 0 && g_ent[g_sel].dir)
         txt_box(d, 0, g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
-    panel_sound_exit(1);
+    panel_sound_exit(&g_theme.info, 1);
 
     if (sel) help_bar(help_file, 4);
     else     help_bar(help_dir, 4);
@@ -1580,16 +1588,20 @@ static void panel_play(void)
     static const help_item help[] = {
         { ICON_DPAD_UD, "D-pad", "" }, { ICON_A, "A", "" }, { ICON_B, "B", "VMU buttons" },
         { ICON_X, "X", "Sleep" }, { ICON_Y, "Y", "Mode" }, { ICON_START, "START", "Menu" } };
-    const theme_box *d = &g_theme.desc;
+    const theme_box *d = &g_theme.play_desc;
     char line[80];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_cur.desc);
-    txt_box(d, 0, g_theme.light, save_status());
+    if (d->lines >= 1)
+        txt_box(d, 0, g_theme.light, save_status());
     if (d->lines >= 3)
         txt_box(d, 1, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
-    snprintf(line, sizeof line, "File: %s", g_cur.name);
-    txt_box(d, d->lines - 1, g_theme.dim, line);
-    panel_sound_exit(g_standalone);
+    if (d->lines >= 2)
+    {
+        snprintf(line, sizeof line, "File: %s", g_cur.name);
+        txt_box(d, d->lines - 1, g_theme.dim, line);
+    }
+    panel_sound_exit(&g_theme.play_info, g_standalone);
     help_bar(help, 6);
 }
 
@@ -1847,7 +1859,7 @@ static void credits_input(uint32_t down, int rows)
 /* Rows of the credits on screen, in each layout */
 static int credits_rows(void)
 {
-    return g_panels ? LIST_ROWS : 11;
+    return g_panels ? (g_theme.credits.lines > 0 ? g_theme.credits.lines : 1) : 11;
 }
 
 static void panel_menu(void)
@@ -1867,29 +1879,31 @@ static void panel_menu(void)
     }
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
     panel_description(hint, g_theme.desc.lines);
-    panel_sound_exit(1);
+    panel_sound_exit(&g_theme.info, 1);
     help_bar(help, 3);
 }
 
 static void panel_credits(void)
 {
     static const help_item help[] = { { ICON_DPAD_UD, "Pad", "Scroll" }, { ICON_B, "B", "Back" } };
-    const theme_box *l = &g_theme.list;
-    int i;
+    const theme_box *l = &g_theme.credits;
+    int i, rows = credits_rows();
 
     build_credits(l->cols);
-    txt_box(&g_theme.title, 0, g_theme.text, "Credits");
-    for (i = 0; i < LIST_ROWS && g_credits_top + i < g_ncredits; i++)
+    if (g_theme.credits_title)
+        txt_box(&g_theme.title, 0, g_theme.text, "Credits");
+    for (i = 0; i < rows && g_credits_top + i < g_ncredits; i++)
         txt_box(l, i, i == 0 && g_credits_top == 0 ? g_theme.highlight : g_theme.text,
                 g_credit_lines[g_credits_top + i]);
-    if (g_theme.arrows_x >= 0)
+    if (g_theme.credits_arrows_x >= 0)
     {
         if (g_credits_top > 0)
-            icon_at(ICON_UP, g_theme.arrows_x, g_theme.arrow_up_y, 32);
-        if (g_credits_top + LIST_ROWS < g_ncredits)
-            icon_at(ICON_DOWN, g_theme.arrows_x, g_theme.arrow_down_y, 32);
+            icon_at(ICON_UP, g_theme.credits_arrows_x, g_theme.credits_arrow_up_y, 32);
+        if (g_credits_top + rows < g_ncredits)
+            icon_at(ICON_DOWN, g_theme.credits_arrows_x, g_theme.credits_arrow_down_y, 32);
     }
-    help_bar(help, 2);
+    if (g_theme.credits_help)
+        help_bar(help, 2);
 }
 
 /* Plain layout (no theme) */
@@ -2081,7 +2095,7 @@ static void run_splash(void)
         pvr_wait_ready();
         pvr_scene_begin();
         pvr_list_begin(PVR_LIST_OP_POLY);
-        if (!theme_draw_splash(1.0f) && !theme_draw_background(1.0f))
+        if (!theme_draw_splash(1.0f) && !theme_draw_background(BG_MENU, 1.0f))
             quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
         pvr_list_finish();
         pvr_list_begin(PVR_LIST_TR_POLY);

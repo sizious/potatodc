@@ -32,7 +32,7 @@ typedef struct
     int       fmt;      /* PVR_TXRFMT_* */
 } pvr_image;
 
-static pvr_image g_bg, g_font, g_splash;
+static pvr_image g_bg, g_menu_bg, g_credits_bg, g_font, g_splash;
 static char     *g_credits;         /* CREDITS.TXT of the theme, or NULL */
 static int draw_fullscreen(const pvr_image *im, float z);
 
@@ -112,6 +112,9 @@ static int load_pvr(const char *path, pvr_image *img)
    Manifest's own BKGND.PVR) lines up with its panels. */
 theme_layout g_theme;
 
+/* a key THEME.INI did not set (see play_boxes) */
+#define UNSET ((int)0x80808080)
+
 static void layout_defaults(theme_layout *t)
 {
     static const theme_box title = { 32,  64, 36,  1, 16, 16 };
@@ -135,6 +138,14 @@ static void layout_defaults(theme_layout *t)
     t->bezel     = 0xFF303840;
     t->title = title;  t->list = list;  t->desc = desc;
     t->info = info;    t->copy = copy;  t->help = help;
+    /* [play_description] / [play_info]: each key not given is taken from
+       [description] / [info] when the INI is read */
+    memset(&t->play_desc, 0x80, sizeof t->play_desc);
+    memset(&t->play_info, 0x80, sizeof t->play_info);
+    memset(&t->credits, 0x80, sizeof t->credits);
+    t->credits_arrows_x = t->credits_arrow_up_y = t->credits_arrow_down_y = UNSET;
+    t->credits_title = 1;
+    t->credits_help = 1;
     t->bar_x = 8;      t->bar_w = 624;
     t->cursor_x = -1;
     t->arrows_x = 600; t->arrow_up_y = 87; t->arrow_down_y = 232;
@@ -142,6 +153,27 @@ static void layout_defaults(theme_layout *t)
     t->icons_show = 1; t->icons_size = 16; t->icons_gap = 2;
     t->prog_x = 32;    t->prog_y = 232;    t->prog_w = 576;   t->prog_h = 12;
     t->help_icon = 32; t->help_gap = 16;
+}
+
+/* The play screen's boxes: the keys not set take [description] / [info] */
+static void inherit(theme_box *b, const theme_box *from)
+{
+    int *d = &b->x;
+    const int *s = &from->x;
+    unsigned i;
+    for (i = 0; i < sizeof *b / sizeof(int); i++)
+        if (d[i] == UNSET)
+            d[i] = s[i];
+}
+
+static void play_boxes(theme_layout *t)
+{
+    inherit(&t->play_desc, &t->desc);
+    inherit(&t->play_info, &t->info);
+    inherit(&t->credits, &t->list);
+    if (t->credits_arrows_x == UNSET)     t->credits_arrows_x = t->arrows_x;
+    if (t->credits_arrow_up_y == UNSET)   t->credits_arrow_up_y = t->arrow_up_y;
+    if (t->credits_arrow_down_y == UNSET) t->credits_arrow_down_y = t->arrow_down_y;
 }
 
 static char *trim(char *s)
@@ -223,6 +255,17 @@ static void load_ini(const char *path)
         else if (!strcmp(sect, "title"))       set_box(&g_theme.title, k, n);
         else if (!strcmp(sect, "description")) set_box(&g_theme.desc, k, n);
         else if (!strcmp(sect, "info"))        set_box(&g_theme.info, k, n);
+        else if (!strcmp(sect, "play_description")) set_box(&g_theme.play_desc, k, n);
+        else if (!strcmp(sect, "play_info"))   set_box(&g_theme.play_info, k, n);
+        else if (!strcmp(sect, "credits"))
+        {
+            if (!strcmp(k, "arrows_x")) g_theme.credits_arrows_x = n;
+            else if (!strcmp(k, "arrow_up_y")) g_theme.credits_arrow_up_y = n;
+            else if (!strcmp(k, "arrow_down_y")) g_theme.credits_arrow_down_y = n;
+            else if (!strcmp(k, "title")) g_theme.credits_title = n;
+            else if (!strcmp(k, "help")) g_theme.credits_help = n;
+            else set_box(&g_theme.credits, k, n);
+        }
         else if (!strcmp(sect, "copy"))        set_box(&g_theme.copy, k, n);
         else if (!strcmp(sect, "list"))
         {
@@ -262,6 +305,7 @@ static void load_ini(const char *path)
         }
     }
     fclose(f);
+    play_boxes(&g_theme);
     /* keep the values usable */
     if (g_theme.list.lines < 1) g_theme.list.lines = 1;
     if (g_theme.list.lines > 30) g_theme.list.lines = 30;
@@ -388,6 +432,8 @@ static void load_dir(const char *dir)
     int i;
     FILE *f;
     replace(&g_bg, dir, "BKGND", KIND_BG);
+    replace(&g_menu_bg, dir, "MENU", KIND_BG);
+    replace(&g_credits_bg, dir, "CREDITS", KIND_BG);
     replace(&g_splash, dir, "SPLASH", KIND_BG);
     replace(&g_font, dir, "FONT", KIND_FONT);
     for (i = 0; i < ICON_COUNT; i++)
@@ -427,6 +473,7 @@ static void load_dir(const char *dir)
 void theme_load(void)
 {
     layout_defaults(&g_theme);
+    play_boxes(&g_theme);
     load_dir("/rd/THEME");
 }
 
@@ -445,7 +492,14 @@ void theme_load_external(void)
     }
 }
 
-int theme_draw_background(float z) { return draw_fullscreen(&g_bg, z); }
+int theme_draw_background(int screen, float z)
+{
+    if (screen == BG_CREDITS && g_credits_bg.tex)
+        return draw_fullscreen(&g_credits_bg, z);
+    if (screen != BG_PLAY && g_menu_bg.tex)
+        return draw_fullscreen(&g_menu_bg, z);
+    return draw_fullscreen(g_bg.tex ? &g_bg : &g_menu_bg, z);
+}
 int theme_draw_splash(float z)     { return draw_fullscreen(&g_splash, z); }
 int theme_has_splash(void)         { return g_splash.tex != NULL; }
 
@@ -489,7 +543,7 @@ int theme_has_font(void)
 
 int theme_has_background(void)
 {
-    return g_bg.tex != NULL;
+    return g_bg.tex != NULL || g_menu_bg.tex != NULL;
 }
 
 static void vertex(pvr_vertex_t *v, int flags, float x, float y, float u, float vv)

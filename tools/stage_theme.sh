@@ -5,7 +5,7 @@
 #   THEME.INI          copied
 #   CREDITS.TXT        copied (lines added to the credits screen)
 #   NAME.PVR           copied (name upper-cased)
-#   NAME.png           converted by png2pvr.py: BKGND / SPLASH -> bg,
+#   NAME.png           converted by png2pvr.py: BKGND / MENU / CREDITS / SPLASH -> bg,
 #                      FONT -> font, anything else (BTN_*, CURSOR, ARROW_*) -> icon
 #   TEMPLATE*, README*, other files: skipped
 # BKGND_FILE / FONT_FILE (.png or .PVR), when given, replace the folder's.
@@ -16,7 +16,7 @@ mkdir -p "$out" || exit 1
 convert() {     # convert SRC NAME
     src=$1; name=$2
     case "$name" in
-        BKGND|SPLASH) mode=bg ;;
+        BKGND|MENU|CREDITS|SPLASH) mode=bg ;;
         FONT)         mode=font ;;
         *)            mode=icon ;;
     esac

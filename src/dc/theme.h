@@ -7,6 +7,9 @@
  * A theme is a folder (built into the romdisk as /rd/THEME, or a POTATODC
  * folder on the SD card, disc or PC in normal mode) holding:
  *   BKGND.PVR   background          FONT.PVR    bitmap font atlas
+ *   MENU.PVR    background of the list, menu, credits and copy screens
+ *               (optional: BKGND is then only the play screen's)
+ *   CREDITS.PVR background of the credits screen (optional: MENU, or BKGND)
  *   BTN_*.PVR   button icons        THEME.INI   layout and colours
  *   SPLASH.PVR  splash screen (normal mode)
  *   CREDITS.TXT lines added to the credits screen
@@ -38,6 +41,10 @@ typedef struct
     int       arrows_x, arrow_up_y, arrow_down_y;   /* scroll arrows, -1 = none */
     theme_box desc;                         /* description, controls */
     theme_box info;                         /* sound, exit target */
+    theme_box play_desc, play_info;         /* the same on the play screen; lines 0 = hidden */
+    theme_box credits;                      /* credits text ([list] for keys not set) */
+    int       credits_arrows_x, credits_arrow_up_y, credits_arrow_down_y;
+    int       credits_title, credits_help;  /* 0 = no title / help bar on the credits screen */
     theme_box copy;                         /* copy to VMU text */
     int       lcd_x, lcd_y, lcd_bezel;      /* lcd_x -1 = centred */
     float     lcd_scale;                    /* 1 = native 48x32, ratio always kept */
@@ -61,8 +68,11 @@ int  theme_has_splash(void);
 /* The theme's CREDITS.TXT (text, lines separated by newlines), or NULL. */
 const char *theme_credits(void);
 
-/* Full-screen background / splash image in the opaque list; 0 if there is none. */
-int  theme_draw_background(float z);
+/* Full-screen background / splash image in the opaque list; 0 if there is none.
+   BG_PLAY: BKGND; BG_MENU (list, menu, copy): MENU, or BKGND; BG_CREDITS:
+   CREDITS, or as BG_MENU. */
+enum { BG_MENU, BG_PLAY, BG_CREDITS };
+int  theme_draw_background(int screen, float z);
 int  theme_draw_splash(float z);
 
 /* An icon (TR list), size x size at (x, y); 0 if the theme has none. */

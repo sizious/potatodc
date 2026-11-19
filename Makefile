@@ -8,7 +8,7 @@
 #   make ... GINBOOT=path/1ST_READ.BIN
 #                                 exit starts that GinBoot (the menu disc's own,
 #                                 binhacked 1ST_READ.BIN) instead
-#   make ... THEME=dir            theme folder (default themes/dreamagain): layout
+#   make ... THEME=dir            theme folder (default themes/default): layout
 #                                 (THEME.INI), background, font, splash, button
 #                                 icons, .png or .PVR; see themes/README.md
 #   make ... BKGND=file FONT=file replace one file of the theme (.png or .PVR)
@@ -68,7 +68,7 @@ KOS_CFLAGS += -O2 -Wall -I$(KOS_PORTS)/include $(EXTRA_CFLAGS)   # kos-ports: li
 
 # Theme folder, built into the romdisk as /rd/THEME (see themes/README.md);
 # THEME= (empty) for none.
-THEME ?= themes/dreamagain
+THEME ?= themes/default
 
 # The disc also carries the VMS/DCI files the browser shows under /cd (normal
 # mode): CD_DIR's contents go to the disc root. CD_DIR= (empty) for none.

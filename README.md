@@ -123,8 +123,10 @@ with PotatoDC.
 
 Make a folder named `POTATODC` at the root of the disc or of the SD card, and
 put the theme files you want to change in it, as PNG (or PVR) images:
-`BKGND.PNG` (640x480), `FONT.PNG` (512x512), button pictures (`BTN_A.PNG`,
-..., 32x32), `SPLASH.PNG`, and optionally `THEME.INI` (layout and colours) and
+`BKGND.PNG` (640x480), `MENU.PNG` and `CREDITS.PNG` (optional, the list's
+and the credits' own backgrounds),
+`FONT.PNG` (512x512), button pictures (`BTN_A.PNG`, ..., 32x32),
+`SPLASH.PNG`, and optionally `THEME.INI` (layout and colours) and
 `CREDITS.TXT`. Each file replaces the one built into PotatoDC; the others stay
 as they are. The SD card wins over the disc. One-program discs only use their
 built-in theme. See [themes/README.md](themes/README.md) for the details.
