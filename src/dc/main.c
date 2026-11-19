@@ -87,7 +87,7 @@ typedef struct
 {
     char path[256];
     char name[64];
-    char desc[33];
+    char desc[64];                  /* VMS description (32), or the file name */
 } vms_file;
 
 typedef struct
@@ -289,7 +289,7 @@ static void read_description(vms_file *vf)
     }
     free(data);
     if (!vf->desc[0])
-        snprintf(vf->desc, sizeof vf->desc, "%.32s", vf->name);
+        snprintf(vf->desc, sizeof vf->desc, "%s", vf->name);
 }
 
 static void make_file(vms_file *vf, const char *dir, const char *name)
@@ -665,13 +665,60 @@ static int shown_bytes(const char *s, int cols)
     return i;
 }
 
-/* Theme layout: a text block line, cut to the block's width */
+/* Theme layout: a text block line, cut to the block's width; a longer one
+   ends with "..." (as in the Intro Collection's menu) */
 static void txt_box(const theme_box *b, int line, uint32_t argb, const char *s)
 {
     char buf[LINE_BUF];
-    int cols = b->cols < 51 ? b->cols : 51;
-    snprintf(buf, sizeof buf, "%.*s", shown_bytes(s, cols), s);
+    int cols = b->cols < 51 ? b->cols : 51, n = shown_bytes(s, cols), k = n;
+    while (s[k] == NAME_MARK)
+        k++;
+    if (s[k] && cols > 3)
+        snprintf(buf, sizeof buf, "%.*s...", shown_bytes(s, cols - 3), s);
+    else
+        snprintf(buf, sizeof buf, "%.*s", n, s);
     txt_argb(b->x, b->y + line * b->row_h, b->size, argb, buf);
+}
+
+/*
+ * The selected list row, when too long, scrolls like in the Intro
+ * Collection's menu: 1 s still, then one character every 8 frames up to its
+ * end, 1.5 s still there, and again from the start.
+ */
+#define SCROLL_DELAY_START  60
+#define SCROLL_DELAY_STEP   8
+#define SCROLL_DELAY_END    90
+
+static int g_scroll_off, g_scroll_tick, g_scroll_at_end;
+
+static void scroll_reset(void)
+{
+    g_scroll_off = g_scroll_tick = g_scroll_at_end = 0;
+}
+
+/* Once per frame for a text of len characters shown in cols; 1 = it moved */
+static int scroll_step(int len, int cols)
+{
+    if (len <= cols)
+        return 0;
+    if (g_scroll_at_end)
+    {
+        if (++g_scroll_tick >= SCROLL_DELAY_END)
+        {
+            scroll_reset();
+            return 1;
+        }
+        return 0;
+    }
+    if (++g_scroll_tick < (g_scroll_off == 0 ? SCROLL_DELAY_START : SCROLL_DELAY_STEP))
+        return 0;
+    g_scroll_tick = 0;
+    if (++g_scroll_off + cols >= len)
+    {
+        g_scroll_off = len - cols;
+        g_scroll_at_end = 1;
+    }
+    return 1;
 }
 
 /* Theme layout: an icon (BTN_*.PVR ...) at (x, y), size x size */
@@ -1117,7 +1164,7 @@ static void plan_copy(const vms_file *f)
     vmue_dci_info dci;
 
     copy_free();
-    snprintf(c->line[0], sizeof c->line[0], "\001%s\001", f->desc);
+    snprintf(c->line[0], sizeof c->line[0], "\001%.60s\001", f->desc);
 
     vms_n = load_program(f->path, &vms, &dci);
     if (vms_n <= 0) { strcpy(c->line[1], "Cannot read the file."); goto out; }
@@ -1633,7 +1680,14 @@ static void panel_browser(void)
             if (g_theme.cursor_x >= 0)
                 icon_at(ICON_CURSOR, g_theme.cursor_x, g_bar_y + (l->row_h - 16) / 2, 16);
         }
-        txt_box(l, i, cur ? g_theme.highlight : e->dir ? g_theme.light : g_theme.text, line);
+        if (cur && (int)strlen(line) > l->cols)       /* scrolls, see scroll_step() */
+        {
+            char win[LINE_BUF];
+            snprintf(win, sizeof win, "%.*s", l->cols < 51 ? l->cols : 51, line + g_scroll_off);
+            txt_box(l, i, g_theme.highlight, win);
+        }
+        else
+            txt_box(l, i, cur ? g_theme.highlight : e->dir ? g_theme.light : g_theme.text, line);
     }
     if (g_theme.arrows_x >= 0)                      /* more above / below */
     {
@@ -2488,6 +2542,18 @@ int main(int argc, char **argv)
                 snprintf(shown, sizeof shown, "%s", save_status());
                 was_playing = -1;                   /* force a redraw */
             }
+        }
+        {
+            /* the selected file name scrolls when too long for the list */
+            int scrolled = 0;
+            if (g_sel != was_sel || g_ent != was_ent || g_menu != was_menu || g_playing != was_playing)
+                scroll_reset();
+            else if (g_panels && !g_playing && !g_menu && !g_copy_screen && g_nent > 0)
+                scrolled = scroll_step((int)strlen(g_ent[g_sel].name)
+                                       + (g_ent[g_sel].dir && strcmp(g_ent[g_sel].name, "..") && g_cwd[0]),
+                                       g_theme.list.cols < 51 ? g_theme.list.cols : 51);
+            if (scrolled)
+                was_playing = -1;                   /* force a redraw */
         }
         if (g_playing != was_playing || g_copy_screen != was_copy || g_muted != was_muted
             || g_sel != was_sel || g_ent != was_ent || g_menu != was_menu
