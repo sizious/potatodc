@@ -12,7 +12,7 @@
  *
  * plus button icons (BTN_*.PVR, 32x32) and THEME.INI (layout, colours).
  * They are read from the romdisk folder /rd/THEME (and in normal mode a
- * POTATODC folder on SD, disc or PC); without them PotatoDC keeps its flat
+ * THEME folder on SD, disc or PC); without them PotatoDC keeps its flat
  * background and the BIOS font. See themes/README.md.
  */
 #include <kos.h>
@@ -482,11 +482,11 @@ void theme_load(void)
     load_dir("/rd/THEME");
 }
 
-/* Normal mode: a POTATODC folder on the SD card, the disc or the PC
+/* Normal mode: a THEME folder on the SD card, the disc or the PC
    (dcload) overrides the built-in theme, to try designs without rebuilding. */
 void theme_load_external(void)
 {
-    static const char *dirs[] = { "/pc/POTATODC", "/cd/POTATODC", "/sd/POTATODC" };
+    static const char *dirs[] = { "/pc/THEME", "/cd/THEME", "/sd/THEME" };
     unsigned i;
     for (i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
     {

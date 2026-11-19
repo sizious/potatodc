@@ -122,7 +122,7 @@ line per line, wrapped to the list width), scrolled with the D-pad.
 ## Theme files at runtime
 
 `src/dc/theme.c` loads `/rd/THEME` (built in), then, in normal mode, a
-`POTATODC` folder on `/pc`, `/cd` and `/sd`, in that order: each file found
+`THEME` folder on `/pc`, `/cd` and `/sd`, in that order: each file found
 replaces the one loaded before (so SD wins), and a `THEME.INI` replaces the
 layout (over the defaults). For each image it takes `NAME.PVR`, else
 `NAME.PNG` (else `name.png`). PNGs are decoded with libpng's simplified API
@@ -309,7 +309,7 @@ Only on a real console (not tried yet): sound, pad input, the theme on a TV,
 the screen mirror and blanking on real VMUs (A1-D1), copy to a real VMU (progress,
 beep, then the game starting from the VMU, PNA included), standalone PotatoDC
 from the Manifest disc back through GinBoot, the BIOS and dcload exits, an
-official BIOS on the Dreamcast, the SD card (browser, `POTATODC` theme folder),
+official BIOS on the Dreamcast, the SD card (browser, `THEME` folder),
 game saves on a real VMU (and how the Dreamcast's memory card screen shows them).
 Demul: the screen cannot be captured there, only its frame counter and VMU
 window were checked.

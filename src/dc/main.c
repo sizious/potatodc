@@ -2340,7 +2340,7 @@ int main(int argc, char **argv)
     else
     {
         storage_mount();
-        theme_load_external();              /* POTATODC folder on /sd, /cd, /pc */
+        theme_load_external();              /* THEME folder on /sd, /cd, /pc */
         apply_layout();
         run_splash();
         load_bios(1);

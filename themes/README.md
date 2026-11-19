@@ -4,7 +4,7 @@ A theme is a folder here. `make` builds `themes/default` in by default;
 `make THEME=themes/mytheme` picks another, `THEME=` builds none (plain look).
 Inside PotatoDC the folder becomes `/rd/THEME`.
 
-**Without rebuilding**: in normal mode, a `POTATODC` folder at the root of the
+**Without rebuilding**: in normal mode, a `THEME` folder at the root of the
 SD card, the disc or the PC (dcload) with the same kind of files overrides the
 built-in theme, file by file: each file found replaces the built-in one, the
 others stay. They are read in the order PC, disc, SD card, so the SD card wins.
@@ -17,7 +17,7 @@ their built-in theme.
 ## Files
 
 All optional. Each image can be a `.png` (converted when building, or decoded
-at start-up in a `POTATODC` folder) or a `.PVR` (copied; Manifest's files made
+at start-up in a `THEME` folder) or a `.PVR` (copied; Manifest's files made
 with DOSPVR work). File names are not case-sensitive (`bkgnd.png` is fine).
 
 | File | Size | What |

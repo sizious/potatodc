@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /*
- * A theme is a folder (built into the romdisk as /rd/THEME, or a POTATODC
+ * A theme is a folder (built into the romdisk as /rd/THEME, or a THEME
  * folder on the SD card, disc or PC in normal mode) holding:
  *   BKGND.PVR   background          FONT.PVR    bitmap font atlas
  *   MENU.PVR    background of the list, menu, credits and copy screens
@@ -60,7 +60,7 @@ extern theme_layout g_theme;
 
 /* Load /rd/THEME (call after pvr_init). */
 void theme_load(void);
-/* Normal mode, after the storage is mounted: /pc, /cd, /sd POTATODC folders. */
+/* Normal mode, after the storage is mounted: /pc, /cd, /sd THEME folders. */
 void theme_load_external(void);
 
 int  theme_has_font(void);

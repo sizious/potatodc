@@ -124,7 +124,7 @@ No BIOS is included with PotatoDC.
 
 ## Using your own theme without rebuilding
 
-Make a folder named `POTATODC` at the root of the disc or of the SD card, and
+Make a folder named `THEME` at the root of the disc or of the SD card, and
 put the theme files you want to change in it, as PNG (or PVR) images:
 `BKGND.PNG` (640x480), `MENU.PNG` and `CREDITS.PNG` (optional, the list's
 and the credits' own backgrounds),
