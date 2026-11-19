@@ -2400,9 +2400,9 @@ int main(int argc, char **argv)
         {
             static int frames = 0;
             frames++;
-            if (frames == 300) down |= CONT_A; if (frames == 900) down |= CONT_START;
-            if (frames == 420 || frames == 1200) down |= CONT_DPAD_DOWN;
-            if (frames == 1) down |= 0;
+            if (frames == 300) down |= CONT_START;
+            if (frames == 360) down |= CONT_DPAD_DOWN;
+            if (frames == 480) down |= CONT_A;
         }
 #endif
 #ifdef AUTOEXIT
