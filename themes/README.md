@@ -52,7 +52,7 @@ which is the Manifest layout (`dreamagain/THEME.INI` lists most keys,
 | Section | Keys |
 |---|---|
 | `[theme]` | `font_size` (px per character; the atlas glyphs are 16) |
-| `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight, use alpha), `lcd_off` (VMU screen), `lcd_on` (VMU pixels; grey shades are blended between the two), `bezel`, `name` (a program's name in the menu hints, e.g. Copy to VMU) |
+| `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight, use alpha), `lcd_off` (VMU screen), `lcd_on` (VMU pixels; grey shades are blended between the two), `bezel`, `name` (program and file names inside texts: menu hints, copy screen, "File:" lines) |
 | `[title]` | path / program name: `x`, `y`, `cols`, `size` |
 | `[list]` | `x`, `y`, `cols`, `rows`, `row_height`, `size`, `bar_x`, `bar_width`, `cursor_x` (-1 = no cursor), `arrows_x` (-1 = none), `arrow_up_y`, `arrow_down_y` |
 | `[lcd]` | VMU screen while playing: `x` (or `center`), `y`, `scale`, `bezel`. `scale` 1 = native 48x32, decimals allowed (5.5 = 264x176); the 3:2 ratio is always kept, and a screen that would not fit 640x480 is shrunk and moved back on screen. Whole numbers give even pixels |

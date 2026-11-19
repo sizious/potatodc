@@ -130,11 +130,25 @@ static volatile int g_beep_len, g_beep_pos;
 
 static uint8_t   *g_vms_data;
 
-/* Optional official VMU BIOS (64 KB); NULL = the built-in stand-ins */
+/* Official VMU BIOS dumps (64 KB) found as VMU_BIOS.BIN, one per device;
+   the menu picks one, or the built-in stand-ins (HLE) */
 #define BIOS_NAME   "VMU_BIOS.BIN"
 #define BIOS_SIZE   0x10000
-static uint8_t   *g_bios;
-static char       g_bios_from[16];
+#define BIOS_MAX    10
+static struct { uint8_t *data; char from[16]; } g_bioses[BIOS_MAX];
+static int        g_nbios;
+static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
+static int        g_bios_run;        /* the one the program runs with */
+
+/* "BIOS: Sega /cd", "BIOS: built-in/HLE" */
+static const char *bios_name(int sel)
+{
+    static char s[32];
+    if (sel < 1 || sel > g_nbios)
+        return "BIOS: built-in/HLE";
+    snprintf(s, sizeof s, "BIOS: Sega %s", g_bioses[sel - 1].from);
+    return s;
+}
 
 /* ---------------------------------------------------------------------- */
 /* Files                                                                  */
@@ -288,25 +302,28 @@ static void make_file(vms_file *vf, const char *dir, const char *name)
 
 /* Standalone mode: the first .VMS in the romdisk. */
 /*
- * Look for an official BIOS dump named VMU_BIOS.BIN: the romdisk first
- * (make BIOS=...), then, in normal mode, the disc, SD card, IDE and dcload.
- * Accepted if it is exactly 64 KB and its firmware table is there ($0100
- * FM_WRT_EX and $01F0 EXIT_EX are not empty). With it, the program's BIOS
- * calls run the real code; without it, the stand-ins in core/vmu_hle.c.
+ * Look for official BIOS dumps named VMU_BIOS.BIN, at the root and in a
+ * BIOS folder of: the romdisk (make BIOS=... puts it at its root), then, in
+ * normal mode, the disc, SD card, IDE and dcload. Each one accepted (exactly
+ * 64 KB, its firmware table there: $0100 FM_WRT_EX and $01F0 EXIT_EX not
+ * empty) is kept; the menu picks one of them or the built-in stand-ins
+ * (core/vmu_hle.c). The first one found is used by default.
  */
 static void load_bios(int all_devices)
 {
-    static const char *dirs[] = { "/rd", "/cd", "/sd", "/ide", "/pc" };
-    int i, n = all_devices ? (int)(sizeof dirs / sizeof dirs[0]) : 1;
+    static const char *devs[] = { "/rd", "/cd", "/sd", "/ide", "/pc" };
+    static const char *subs[] = { "", "/BIOS" };    /* the root, then a BIOS folder */
+    int i, n = all_devices ? (int)(sizeof devs / sizeof devs[0]) * 2 : 2;
 
-    for (i = 0; i < n && !g_bios; i++)
+    for (i = 0; i < n && g_nbios < BIOS_MAX; i++)
     {
-        char path[32];
+        char path[40], dir[16];
         uint8_t *data;
         long size;
-        if (!strcmp(dirs[i], "/pc") && !storage_has_dcload())
+        if (!strcmp(devs[i / 2], "/pc") && !storage_has_dcload())
             continue;
-        snprintf(path, sizeof path, "%s/%s", dirs[i], BIOS_NAME);
+        snprintf(dir, sizeof dir, "%s%s", devs[i / 2], subs[i % 2]);
+        snprintf(path, sizeof path, "%s/%s", dir, BIOS_NAME);
         size = load_file(path, &data);
         if (size < 0)
             continue;
@@ -316,12 +333,13 @@ static void load_bios(int all_devices)
             free(data);
             continue;
         }
-        g_bios = data;
-        snprintf(g_bios_from, sizeof g_bios_from, "%s", dirs[i]);
-        g_vmu.rom = g_bios;                 /* kept by vmue_reset/vmue_load_game */
-        printf("bios: using %s\n", path);
+        g_bioses[g_nbios].data = data;
+        snprintf(g_bioses[g_nbios].from, sizeof g_bioses[g_nbios].from, "%s", dir);
+        printf("bios: %s\n", path);
+        if (++g_nbios == 1)
+            g_bios_sel = 1;                 /* the first one found (romdisk first) */
     }
-    if (!g_bios)
+    if (!g_nbios)
         printf("bios: none found, using the built-in stand-ins\n");
 }
 
@@ -533,7 +551,8 @@ static const vms_file *selected_file(void)
 
 #define FONT_SIZE  13           /* classic layout with FONT.PVR: 40 columns = 520 px */
 #define FONT_X     60           /* centred, inside the title-safe area */
-#define MAX_ITEMS  48
+#define MAX_ITEMS  96
+#define LINE_BUF   64                 /* a text line, with its name marks */
 
 typedef struct
 {
@@ -541,7 +560,7 @@ typedef struct
     uint8_t  size;
     int8_t   icon;                    /* ICON_*, or -1 for text */
     uint32_t argb;
-    char     s[52];
+    char     s[LINE_BUF];
 } txt_item;
 
 static txt_item   g_items[MAX_ITEMS];
@@ -569,10 +588,29 @@ static void txt_clear(void)
         memset(g_txt_pix, 0, TXT_W * TXT_H * 2);
 }
 
+/*
+ * A name (program, file) in a text is put between two NAME_MARK characters
+ * ("Copy \001Snaky\001 to ..."): the theme layout draws it in the [colors]
+ * name colour, the plain layout just leaves the marks out. Marks take no
+ * room: wrap() and txt_box() only count the characters shown.
+ */
+#define NAME_MARK '\001'
+
+static void strip_marks(char *dst, size_t size, const char *s)
+{
+    size_t o = 0;
+    for (; *s && o + 1 < size; s++)
+        if (*s != NAME_MARK)
+            dst[o++] = *s;
+    dst[o] = 0;
+}
+
 /* String at pixel (x, y), size px per character (FONT.PVR); fg is RGB565. */
-static void txt_at(int x, int y, int size, uint32_t fg, const char *s)
+static void txt_at(int x, int y, int size, uint32_t fg, const char *s0)
 {
     txt_item *it;
+    char s[LINE_BUF];
+    strip_marks(s, sizeof s, s0);
     if (g_nitems >= MAX_ITEMS || !s[0])
         return;
     it = &g_items[g_nitems++];
@@ -587,27 +625,52 @@ static void txt_at(int x, int y, int size, uint32_t fg, const char *s)
                           fg, 0x0000, 16, false, s);
 }
 
-/* Theme layout: text with an ARGB colour (needs FONT.PVR) */
+/* Theme layout: text with an ARGB colour (needs FONT.PVR); a name between
+   NAME_MARKs in the name colour (one item per part, the font is fixed-width) */
 static void txt_argb(int x, int y, int size, uint32_t argb, const char *s)
 {
-    txt_item *it;
-    if (g_nitems >= MAX_ITEMS || !s[0])
-        return;
-    it = &g_items[g_nitems++];
-    it->x = (int16_t)x;
-    it->y = (int16_t)y;
-    it->size = (uint8_t)size;
-    it->icon = -1;
-    it->argb = argb;
-    snprintf(it->s, sizeof it->s, "%s", s);
+    int name = 0;
+    for (;;)
+    {
+        const char *e = strchr(s, NAME_MARK);
+        int len = e ? (int)(e - s) : (int)strlen(s);
+        if (len > 0 && g_nitems < MAX_ITEMS)
+        {
+            txt_item *it = &g_items[g_nitems++];
+            it->x = (int16_t)x;
+            it->y = (int16_t)y;
+            it->size = (uint8_t)size;
+            it->icon = -1;
+            it->argb = name ? g_theme.name : argb;
+            snprintf(it->s, sizeof it->s, "%.*s", len, s);
+        }
+        if (!e)
+            break;
+        x += len * size;
+        name = !name;
+        s = e + 1;
+    }
+}
+
+/* Bytes of s holding its first cols shown characters (marks not counted) */
+static int shown_bytes(const char *s, int cols)
+{
+    int i = 0, v = 0;
+    while (s[i] && (v < cols || s[i] == NAME_MARK))
+    {
+        if (s[i] != NAME_MARK)
+            v++;
+        i++;
+    }
+    return i;
 }
 
 /* Theme layout: a text block line, cut to the block's width */
 static void txt_box(const theme_box *b, int line, uint32_t argb, const char *s)
 {
-    char buf[52];
+    char buf[LINE_BUF];
     int cols = b->cols < 51 ? b->cols : 51;
-    snprintf(buf, sizeof buf, "%.*s", cols, s);
+    snprintf(buf, sizeof buf, "%.*s", shown_bytes(s, cols), s);
     txt_argb(b->x, b->y + line * b->row_h, b->size, argb, buf);
 }
 
@@ -637,34 +700,37 @@ static void txt_line(int row, uint32_t fg, const char *s)
 }
 
 /* Word-wrap s into at most n lines of cols characters; returns the count.
-   starts (or NULL): where each line begins in s. */
-static int wrap_at(const char *s, int cols, char out[][52], int n, int *starts)
+   NAME_MARKs take no room; a name cut in two is marked again on the next line. */
+static int wrap(const char *s, int cols, char out[][LINE_BUF], int n)
 {
-    const char *s0 = s;
-    int lines = 0;
+    int lines = 0, open = 0;
     while (*s && lines < n)
     {
-        int len = (int)strlen(s), cut = len;
-        while (*s == ' ') { s++; len--; }
-        if (starts)
-            starts[lines] = (int)(s - s0);
-        if (len <= cols)
-            cut = len;
-        else
+        int len, cut, i, o = 0;
+        while (*s == ' ') s++;
+        if (!*s)
+            break;
+        len = (int)strlen(s);
+        cut = shown_bytes(s, cols);
+        if (cut < len && s[cut] != ' ')
         {
-            for (cut = cols; cut > 0 && s[cut] != ' '; cut--)
-                ;
-            if (cut == 0) cut = cols;
+            int c = cut;
+            while (c > 0 && s[c] != ' ') c--;
+            if (c > 0) cut = c;
         }
-        snprintf(out[lines++], 52, "%.*s", cut, s);
+        if (open)
+            out[lines][o++] = NAME_MARK;
+        for (i = 0; i < cut && o < LINE_BUF - 1; i++)
+        {
+            if (s[i] == NAME_MARK)
+                open = !open;
+            out[lines][o++] = s[i];
+        }
+        out[lines][o] = 0;
+        lines++;
         s += cut;
     }
     return lines;
-}
-
-static int wrap(const char *s, int cols, char out[][52], int n)
-{
-    return wrap_at(s, cols, out, n, NULL);
 }
 
 static void txt_upload(void)
@@ -980,7 +1046,7 @@ typedef struct
     int             blocks;
     int             free_blocks;
     int             meta_blocks;    /* directory + FAT blocks (progress) */
-    char            line[4][48];
+    char            line[4][LINE_BUF];
     uint8_t        *buf;            /* padded to whole blocks */
 } copy_plan;
 
@@ -1051,7 +1117,7 @@ static void plan_copy(const vms_file *f)
     vmue_dci_info dci;
 
     copy_free();
-    snprintf(c->line[0], sizeof c->line[0], "%s", f->desc);
+    snprintf(c->line[0], sizeof c->line[0], "\001%s\001", f->desc);
 
     vms_n = load_program(f->path, &vms, &dci);
     if (vms_n <= 0) { strcpy(c->line[1], "Cannot read the file."); goto out; }
@@ -1103,7 +1169,7 @@ static void plan_copy(const vms_file *f)
             memcpy(c->buf, cur, (size_t)c->blocks * VMU_BLOCK_SIZE);
     }
 
-    snprintf(c->line[1], sizeof c->line[1], "%.12s  %.4s, %d block%.1s%.16s", c->fname,
+    snprintf(c->line[1], sizeof c->line[1], "\001%.12s\001  %.4s, %d block%.1s%.16s", c->fname,
              c->game ? "game" : "data", c->blocks, c->blocks > 1 ? "s" : "",
              c->fixed_type ? " (VMI said data)" : "");
 
@@ -1158,7 +1224,7 @@ static void plan_copy(const vms_file *f)
         {
             if ((ents[i].filetype == 0xCC) != c->game)
             {
-                snprintf(c->line[2], sizeof c->line[2], "%.12s exists with another type.", c->fname);
+                snprintf(c->line[2], sizeof c->line[2], "\001%.12s\001 exists with another type.", c->fname);
                 goto out;
             }
             c->overwrite = 1;
@@ -1167,7 +1233,7 @@ static void plan_copy(const vms_file *f)
         else if (c->game && ents[i].filetype == 0xCC)
         {
             snprintf(c->line[2], sizeof c->line[2], "VMU %.2s already has a game:", c->where);
-            snprintf(c->line[3], sizeof c->line[3], "%.12s. Delete it first.", ents[i].filename);
+            snprintf(c->line[3], sizeof c->line[3], "\001%.12s\001. Delete it first.", ents[i].filename);
             goto out;
         }
     }
@@ -1523,41 +1589,16 @@ static void panel_sound_exit(const theme_box *b, int show_exit)
     }
 }
 
-/* Description panel; characters a..e-1 of desc (a name) in the [colors]
-   name colour, or a = -1 for none. The font is fixed-width. */
-static void panel_description_hl(const char *desc, int max_lines, int a, int e)
-{
-    char lines[6][52];
-    const theme_box *b = &g_theme.desc;
-    int i, n, starts[6];
-    if (max_lines < 1)
-        return;
-    n = wrap_at(desc, b->cols, lines, max_lines < 6 ? max_lines : 6, starts);
-    for (i = 0; i < n; i++)
-    {
-        int len = (int)strlen(lines[i]), s0 = starts[i];
-        int ha = a - s0, he = e - s0, y = b->y + i * b->row_h;
-        char part[52];
-        if (len > b->cols) len = b->cols;
-        if (ha < 0) ha = 0;
-        if (he > len) he = len;
-        if (a < 0 || ha >= he)
-        {
-            txt_box(b, i, g_theme.text, lines[i]);
-            continue;
-        }
-        snprintf(part, sizeof part, "%.*s", ha, lines[i]);
-        txt_argb(b->x, y, b->size, g_theme.text, part);
-        snprintf(part, sizeof part, "%.*s", he - ha, lines[i] + ha);
-        txt_argb(b->x + ha * b->size, y, b->size, g_theme.name, part);
-        snprintf(part, sizeof part, "%.*s", len - he, lines[i] + he);
-        txt_argb(b->x + he * b->size, y, b->size, g_theme.text, part);
-    }
-}
-
 static void panel_description(const char *desc, int max_lines)
 {
-    panel_description_hl(desc, max_lines, -1, -1);
+    char lines[6][LINE_BUF];
+    const theme_box *b = &g_theme.desc;
+    int i, n;
+    if (max_lines < 1)
+        return;
+    n = wrap(desc, b->cols, lines, max_lines < 6 ? max_lines : 6);
+    for (i = 0; i < n; i++)
+        txt_box(b, i, g_theme.text, lines[i]);
 }
 
 static void panel_browser(void)
@@ -1606,7 +1647,7 @@ static void panel_browser(void)
     else if (sel)
     {
         panel_description(sel->desc, d->lines > 2 ? d->lines - 2 : 1);
-        snprintf(line, sizeof line, "File: %s", sel->name);
+        snprintf(line, sizeof line, "File: \001%s\001", sel->name);
         txt_box(d, d->lines - 1, g_theme.dim, line);
     }
     else if (g_nent > 0 && g_ent[g_sel].dir)
@@ -1629,10 +1670,10 @@ static void panel_play(void)
     if (d->lines >= 1)
         txt_box(d, 0, g_theme.light, save_status());
     if (d->lines >= 3)
-        txt_box(d, 1, g_theme.dim, g_vmu.rom ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
+        txt_box(d, 1, g_theme.dim, bios_name(g_bios_run));
     if (d->lines >= 2)
     {
-        snprintf(line, sizeof line, "File: %s", g_cur.name);
+        snprintf(line, sizeof line, "File: \001%s\001", g_cur.name);
         txt_box(d, d->lines - 1, g_theme.dim, line);
     }
     panel_sound_exit(&g_theme.play_info, g_standalone);
@@ -1671,16 +1712,13 @@ enum { MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_C
 
 /* The BIOS for the next program start or Reset: Sega's (if VMU_BIOS.BIN
    was found) or the built-in stand-ins */
-static int        g_use_bios = 1;
 
-/* menu_hint(): the part of the text to show in the name colour */
-static int        g_hint_a = -1, g_hint_e = -1;
 
 static int        g_menu_sel;
 static int        g_credits_top;
 
 #define CREDITS_MAX 96
-static char       g_credit_lines[CREDITS_MAX][52];
+static char       g_credit_lines[CREDITS_MAX][LINE_BUF];
 static int        g_ncredits;
 static int        g_credits_cols;    /* width they were wrapped to */
 
@@ -1720,7 +1758,7 @@ static const char *menu_label(int item)
             snprintf(s, sizeof s, "VMU: %s", save_card_name(save_get_card()));
             return s;
         }
-    case MENU_BIOS:    return g_bios && g_use_bios ? "BIOS: Sega" : "BIOS: built-in";
+    case MENU_BIOS:    return bios_name(g_bios_sel);
     case MENU_COPY:    return "Copy to VMU";
     case MENU_RESET:   return "Reset";
     case MENU_STOP:    return "Stop";
@@ -1731,7 +1769,6 @@ static const char *menu_label(int item)
 
 static void menu_hint(int item, char *buf, size_t size)
 {
-    g_hint_a = g_hint_e = -1;
     switch (item)
     {
     case MENU_SOUND:
@@ -1747,29 +1784,31 @@ static void menu_hint(int item, char *buf, size_t size)
         }
         break;
     case MENU_RESET:
-        snprintf(buf, size, "Restart the program (its progress is saved first).");
+        snprintf(buf, size, "Restart \001%s\001 (its progress is saved first).", g_cur.desc);
         break;
     case MENU_STOP:
-        snprintf(buf, size, "Stop the program and go back to the file list.");
+        snprintf(buf, size, "Stop \001%s\001 and go back to the file list.", g_cur.desc);
         break;
     case MENU_BIOS:
-        if (!g_bios)
-            snprintf(buf, size, "The VMU BIOS: PotatoDC's own. To use Sega's, put it on the %s as VMU_BIOS.BIN.",
+        if (!g_nbios)
+            snprintf(buf, size, "The VMU BIOS: built-in/HLE (PotatoDC's own). For Sega's, put it on the %s as VMU_BIOS.BIN.",
                      g_standalone ? "romdisk (make BIOS=...)" : "disc or SD card");
         else
-            snprintf(buf, size, "The VMU BIOS: Sega's (VMU_BIOS.BIN %s) or PotatoDC's own (A: change).%s",
-                     !strcmp(g_bios_from, "/rd") ? "built in" : !strcmp(g_bios_from, "/cd") ? "on the disc"
-                     : !strcmp(g_bios_from, "/sd") ? "on the SD card" : !strcmp(g_bios_from, "/pc") ? "on the PC"
-                     : "on the hard disk",
-                     g_playing && !g_vmu.rom != !g_use_bios ? " Used from the next Reset." : "");
+        {
+            char found[48] = "";
+            int k;
+            for (k = 0; k < g_nbios; k++)
+            {
+                size_t l = strlen(found);
+                snprintf(found + l, sizeof found - l, "%s%s", k ? " " : "", g_bioses[k].from);
+            }
+            snprintf(buf, size, "The VMU BIOS: built-in/HLE, or Sega's VMU_BIOS.BIN on %s (A: change).%s",
+                     found, g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
+        }
         break;
     case MENU_COPY:
-        {
-            const char *name = menu_copy_target()->desc;
-            snprintf(buf, size, "Copy %s to a real VMU%s.", name, g_playing ? " with its saves" : "");
-            g_hint_a = 5;
-            g_hint_e = 5 + (int)strlen(name);
-        }
+        snprintf(buf, size, "Copy \001%s\001 to a real VMU%s.", menu_copy_target()->desc,
+                 g_playing ? " with its saves" : "");
         break;
     case MENU_CREDITS:
         snprintf(buf, size, "Who made PotatoDC.");
@@ -1782,7 +1821,7 @@ static void menu_hint(int item, char *buf, size_t size)
 /* Credits: PotatoDC's own lines, then the theme's CREDITS.TXT, wrapped */
 static void add_credit(const char *s, int cols)
 {
-    char lines[6][52];
+    char lines[6][LINE_BUF];
     int i, n;
     if (!*s)
     {
@@ -1868,8 +1907,8 @@ static void menu_input(uint32_t down)
     }
     if (items[g_menu_sel] == MENU_BIOS && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
     {
-        if (g_bios)
-            g_use_bios = !g_use_bios;       /* for the next start / Reset */
+        if (g_nbios)                        /* for the next start / Reset */
+            g_bios_sel = (g_bios_sel + ((down & CONT_DPAD_LEFT) ? g_nbios : 1)) % (g_nbios + 1);
         return;
     }
     if (!(down & CONT_A))
@@ -1943,7 +1982,7 @@ static void panel_menu(void)
         txt_box(l, i, i == g_menu_sel ? g_theme.highlight : g_theme.text, menu_label(items[i]));
     }
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
-    panel_description_hl(hint, g_theme.desc.lines, g_hint_a, g_hint_e);
+    panel_description(hint, g_theme.desc.lines);
     panel_sound_exit(&g_theme.info, 1);
     help_bar(help, 3);
 }
@@ -1975,7 +2014,7 @@ static void panel_credits(void)
 static void draw_menu_text(void)
 {
     int items[MENU_MAX], n = menu_items(items), i;
-    char hint[160], line[52];
+    char hint[160], line[LINE_BUF];
     txt_clear();
     txt_line(0, 0xFFFF, g_playing ? "Menu - paused" : "Menu");
     for (i = 0; i < n; i++)
@@ -1985,7 +2024,7 @@ static void draw_menu_text(void)
     }
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
     {
-        char lines[2][52];
+        char lines[2][LINE_BUF];
         int k, m = wrap(hint, 40, lines, 2);
         for (k = 0; k < m; k++)
             txt_line(12 + k, LIGHT, lines[k]);
@@ -2036,7 +2075,8 @@ static int start_program(void)
         printf("cannot start %s\n", g_cur.path);
         return -1;
     }
-    g_vmu.rom = g_bios && g_use_bios ? g_bios : NULL;   /* menu: BIOS */
+    g_bios_run = g_bios_sel;                           /* menu: BIOS */
+    g_vmu.rom = g_bios_run ? g_bioses[g_bios_run - 1].data : NULL;
     if (vmue_load_game(&g_vmu, g_vms_data, (vmue_u32)n) != 0)
     {
         printf("cannot start %s\n", g_cur.path);
