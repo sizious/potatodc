@@ -65,6 +65,8 @@ int  theme_has_font(void);
 int  theme_has_background(void);
 int  theme_has_icon(int icon);
 int  theme_has_splash(void);
+/* Free the splash image once it has been shown (or will not be). */
+void theme_free_splash(void);
 /* The theme's CREDITS.TXT (text, lines separated by newlines), or NULL. */
 const char *theme_credits(void);
 

@@ -503,6 +503,14 @@ int theme_draw_background(int screen, float z)
 int theme_draw_splash(float z)     { return draw_fullscreen(&g_splash, z); }
 int theme_has_splash(void)         { return g_splash.tex != NULL; }
 
+/* The splash is shown once: give its video memory back (call between scenes) */
+void theme_free_splash(void)
+{
+    if (g_splash.tex)
+        pvr_mem_free(g_splash.tex);
+    memset(&g_splash, 0, sizeof g_splash);
+}
+
 const char *theme_credits(void) { return g_credits; }
 
 int theme_has_icon(int icon)

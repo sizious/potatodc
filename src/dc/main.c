@@ -2106,6 +2106,8 @@ static void run_splash(void)
         pvr_list_finish();
         pvr_scene_finish();
     }
+    pvr_wait_ready();                       /* the last frame is drawn: the texture is free */
+    theme_free_splash();
 }
 
 static void leave(void)
@@ -2220,6 +2222,7 @@ int main(int argc, char **argv)
     {
         load_bios(0);                       /* romdisk only: never touch the disc */
         printf("standalone: %s, exit to %s\n", g_cur.path, exit_target_name());
+        theme_free_splash();                /* no splash screen in standalone mode */
         if (start_program() != 0)
             leave();
     }
