@@ -33,6 +33,26 @@ static void load(int blocks)
     vmue_load_game(&vmu, vms, (vmue_u32)blocks * 512);
 }
 
+/* Run one 2-byte instruction from flash $1000 (interrupts off) */
+static void step1(vmue_u8 b0, vmue_u8 b1)
+{
+    vmu.flash[0x1000] = b0;
+    vmu.flash[0x1001] = b1;
+    vmu.sfr[SFR_IE] = 0;
+    vmu.bank = VMUE_BANK_FLASH0;
+    vmu.pc = 0x1000;
+    vmue_step(&vmu);
+}
+
+/* A fresh VMU with ACC and PSW set, then one instruction */
+static void run1(vmue_u8 b0, vmue_u8 b1, vmue_u8 acc, vmue_u8 psw)
+{
+    load(10);
+    vmu.sfr[SFR_ACC] = acc;
+    vmu.sfr[SFR_PSW] = psw;
+    step1(b0, b1);
+}
+
 int main(void)
 {
     int i;
@@ -97,6 +117,28 @@ int main(void)
         CHECK(vmu.ram[0][0x1F] == 1 && vmu.ram[0][0x51] == (500 & 0xFF), "2000 is leap, year/4 = 500");
         CHECK(vmu.ram[0][0x33] == (vmue_u8)(idle + 1), "IdleTicks counted");
         CHECK((vmu.sfr[SFR_BTCR] & 0x02) == 0, "base timer int0 flag cleared");
+    }
+
+    /* CPU edge cases from DreamPotato's tests (#54, #55) */
+    {
+        /* ADDC #$FF with A = $A7, CY = 1: wraps back to $A7, carry out */
+        run1(0x91, 0xFF, 0xA7, 0x80);
+        CHECK(vmu.sfr[SFR_ACC] == 0xA7 && (vmu.sfr[SFR_PSW] & 0xC4) == 0xC0,
+              "ADDC: carry when the result wraps to A (CY, AC set, OV clear)");
+
+        /* SUBC #$FF with A = $A7, CY = 1: same edge, borrow out */
+        run1(0xB1, 0xFF, 0xA7, 0x80);
+        CHECK(vmu.sfr[SFR_ACC] == 0xA7 && (vmu.sfr[SFR_PSW] & 0xC4) == 0xC0,
+              "SUBC: borrow when the result wraps to A (CY, AC set, OV clear)");
+
+        /* POP ACC with no PUSH before: reads the stack top, SP goes down */
+        load(10);
+        vmu.ram[0][0x80] = 0xFF;
+        vmu.sfr[SFR_SP] = 0x80;
+        vmu.sfr[SFR_ACC] = 0;
+        step1(0x71, 0x00);
+        CHECK(vmu.sfr[SFR_ACC] == 0xFF && vmu.sfr[SFR_SP] == 0x7F && vmu.pc == 0x1002,
+              "POP without a PUSH: A = stack top, SP - 1, next instruction");
     }
 
     printf("%s (%d failure%s)\n", fails ? "FAILED" : "all passed", fails, fails == 1 ? "" : "s");

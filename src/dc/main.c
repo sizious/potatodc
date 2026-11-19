@@ -1169,9 +1169,8 @@ static void plan_copy(const vms_file *f)
             memcpy(c->buf, cur, (size_t)c->blocks * VMU_BLOCK_SIZE);
     }
 
-    snprintf(c->line[1], sizeof c->line[1], "\001%.12s\001  %.4s, %d block%.1s%.16s", c->fname,
-             c->game ? "game" : "data", c->blocks, c->blocks > 1 ? "s" : "",
-             c->fixed_type ? " (VMI said data)" : "");
+    snprintf(c->line[1], sizeof c->line[1], "\001%.12s\001  %.4s, %d block%.1s", c->fname,
+             c->game ? "game" : "data", c->blocks, c->blocks > 1 ? "s" : "");
 
     if (c->game && c->blocks > VMU_GAME_MAX_BLOCKS)
     {
@@ -1266,7 +1265,10 @@ static void plan_copy(const vms_file *f)
     }
 
     snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: %d blocks free.", c->where, c->free_blocks);
-    strcpy(c->line[3], c->overwrite ? "Replaces the file already there." : "");
+    /* the VMI marks it as data, but it is laid out as a game (PNA): it is
+       copied as a game, else the VMU could not start it */
+    strcpy(c->line[3], c->overwrite ? "Replaces the file already there."
+                     : c->fixed_type ? "Copied as a game (its VMI says data)." : "");
     c->ok = 1;
 
 out:
