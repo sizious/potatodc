@@ -52,12 +52,12 @@ which is the Manifest layout (`dreamagain/THEME.INI` lists most keys,
 | Section | Keys |
 |---|---|
 | `[theme]` | `font_size` (px per character; the atlas glyphs are 16) |
-| `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight, use alpha), `lcd_off` (VMU screen), `lcd_on` (VMU pixels; grey shades are blended between the two), `bezel` |
+| `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight, use alpha), `lcd_off` (VMU screen), `lcd_on` (VMU pixels; grey shades are blended between the two), `bezel`, `name` (a program's name in the menu hints, e.g. Copy to VMU) |
 | `[title]` | path / program name: `x`, `y`, `cols`, `size` |
 | `[list]` | `x`, `y`, `cols`, `rows`, `row_height`, `size`, `bar_x`, `bar_width`, `cursor_x` (-1 = no cursor), `arrows_x` (-1 = none), `arrow_up_y`, `arrow_down_y` |
 | `[lcd]` | VMU screen while playing: `x` (or `center`), `y`, `scale`, `bezel`. `scale` 1 = native 48x32, decimals allowed (5.5 = 264x176); the 3:2 ratio is always kept, and a screen that would not fit 640x480 is shrunk and moved back on screen. Whole numbers give even pixels |
 | `[icons]` | VMU status icons (file, game, clock, flash) in a strip under the screen, on `lcd_off`, lit in `lcd_on`, unlit faint: `show` (0 = none), `size`, `gap`. The fail-safe above counts the strip |
-| `[progress]` | copy progress bar: `x`, `y`, `width`, `height` |
+| `[progress]` | copy progress bar: `x`, `y`, `width`, `height`, `color` (the part done), `background` (the rest, use alpha) |
 | `[copy]` | copy to VMU text: `x`, `y`, `cols`, `lines`, `size`, `row_height` (the first line uses `font_size`) |
 | `[description]` | bottom-left text (description, file, menu hints): `x`, `y`, `cols`, `lines` (0 = hidden), `size`, `row_height` |
 | `[info]` | sound / exit target: `x`, `y`, `cols`, `lines` (0 = hidden, 5 or more shows the exit target), `size`, `row_height` |

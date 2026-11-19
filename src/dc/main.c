@@ -636,14 +636,18 @@ static void txt_line(int row, uint32_t fg, const char *s)
         txt_at(68, TXT_Y + row * BFONT_HEIGHT, 12, fg, s);
 }
 
-/* Word-wrap s into at most n lines of cols characters; returns the count. */
-static int wrap(const char *s, int cols, char out[][52], int n)
+/* Word-wrap s into at most n lines of cols characters; returns the count.
+   starts (or NULL): where each line begins in s. */
+static int wrap_at(const char *s, int cols, char out[][52], int n, int *starts)
 {
+    const char *s0 = s;
     int lines = 0;
     while (*s && lines < n)
     {
         int len = (int)strlen(s), cut = len;
         while (*s == ' ') { s++; len--; }
+        if (starts)
+            starts[lines] = (int)(s - s0);
         if (len <= cols)
             cut = len;
         else
@@ -656,6 +660,11 @@ static int wrap(const char *s, int cols, char out[][52], int n)
         s += cut;
     }
     return lines;
+}
+
+static int wrap(const char *s, int cols, char out[][52], int n)
+{
+    return wrap_at(s, cols, out, n, NULL);
 }
 
 static void txt_upload(void)
@@ -1269,9 +1278,9 @@ static void draw_progress_bar(void)
     if (g_panels) { x0 = g_theme.prog_x; x1 = x0 + g_theme.prog_w; y = g_theme.prog_y; h = g_theme.prog_h; }
     else          { x0 = 68;  x1 = 572; y = TXT_Y + 8 * BFONT_HEIGHT; }
     fill = x0 + (x1 - x0) * progress_pct() / 100.0f;
-    quad(0, 0, 0, PVR_LIST_TR_POLY, x0, y, x1, y + h, 0, 0, 0x80000000, 3.6f);
+    quad(0, 0, 0, PVR_LIST_TR_POLY, x0, y, x1, y + h, 0, 0, g_theme.prog_back, 3.6f);
     if (fill > x0)
-        quad(0, 0, 0, PVR_LIST_TR_POLY, x0, y, fill, y + h, 0, 0, 0xFF60D060, 3.7f);
+        quad(0, 0, 0, PVR_LIST_TR_POLY, x0, y, fill, y + h, 0, 0, g_theme.prog_color, 3.7f);
 }
 
 /*
@@ -1514,16 +1523,41 @@ static void panel_sound_exit(const theme_box *b, int show_exit)
     }
 }
 
-static void panel_description(const char *desc, int max_lines)
+/* Description panel; characters a..e-1 of desc (a name) in the [colors]
+   name colour, or a = -1 for none. The font is fixed-width. */
+static void panel_description_hl(const char *desc, int max_lines, int a, int e)
 {
     char lines[6][52];
     const theme_box *b = &g_theme.desc;
-    int i, n;
+    int i, n, starts[6];
     if (max_lines < 1)
         return;
-    n = wrap(desc, b->cols, lines, max_lines < 6 ? max_lines : 6);
+    n = wrap_at(desc, b->cols, lines, max_lines < 6 ? max_lines : 6, starts);
     for (i = 0; i < n; i++)
-        txt_box(b, i, g_theme.text, lines[i]);
+    {
+        int len = (int)strlen(lines[i]), s0 = starts[i];
+        int ha = a - s0, he = e - s0, y = b->y + i * b->row_h;
+        char part[52];
+        if (len > b->cols) len = b->cols;
+        if (ha < 0) ha = 0;
+        if (he > len) he = len;
+        if (a < 0 || ha >= he)
+        {
+            txt_box(b, i, g_theme.text, lines[i]);
+            continue;
+        }
+        snprintf(part, sizeof part, "%.*s", ha, lines[i]);
+        txt_argb(b->x, y, b->size, g_theme.text, part);
+        snprintf(part, sizeof part, "%.*s", he - ha, lines[i] + ha);
+        txt_argb(b->x + ha * b->size, y, b->size, g_theme.name, part);
+        snprintf(part, sizeof part, "%.*s", len - he, lines[i] + he);
+        txt_argb(b->x + he * b->size, y, b->size, g_theme.text, part);
+    }
+}
+
+static void panel_description(const char *desc, int max_lines)
+{
+    panel_description_hl(desc, max_lines, -1, -1);
 }
 
 static void panel_browser(void)
@@ -1595,7 +1629,7 @@ static void panel_play(void)
     if (d->lines >= 1)
         txt_box(d, 0, g_theme.light, save_status());
     if (d->lines >= 3)
-        txt_box(d, 1, g_theme.dim, g_bios ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
+        txt_box(d, 1, g_theme.dim, g_vmu.rom ? "BIOS: Sega (VMU_BIOS.BIN)" : "BIOS: built-in");
     if (d->lines >= 2)
     {
         snprintf(line, sizeof line, "File: %s", g_cur.name);
@@ -1632,8 +1666,15 @@ static void leave(void);
  * file selected), Credits, Exit (back to the list while playing; else leave
  * PotatoDC). Up/down choose, A selects, B or START close it.
  */
-enum { MENU_SOUND, MENU_VMU, MENU_COPY, MENU_RESET, MENU_CLOSE, MENU_CREDITS, MENU_EXIT };
-#define MENU_MAX 7
+enum { MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_CREDITS, MENU_EXIT };
+#define MENU_MAX 8
+
+/* The BIOS for the next program start or Reset: Sega's (if VMU_BIOS.BIN
+   was found) or the built-in stand-ins */
+static int        g_use_bios = 1;
+
+/* menu_hint(): the part of the text to show in the name colour */
+static int        g_hint_a = -1, g_hint_e = -1;
 
 static int        g_menu_sel;
 static int        g_credits_top;
@@ -1656,12 +1697,13 @@ static int menu_items(int out[MENU_MAX])
     int n = 0;
     out[n++] = MENU_SOUND;
     out[n++] = MENU_VMU;
+    out[n++] = MENU_BIOS;
     if (menu_copy_target())
         out[n++] = MENU_COPY;
     if (g_playing)
         out[n++] = MENU_RESET;
     if (g_playing && !g_standalone)
-        out[n++] = MENU_CLOSE;
+        out[n++] = MENU_STOP;
     out[n++] = MENU_CREDITS;
     out[n++] = MENU_EXIT;
     return n;
@@ -1678,9 +1720,10 @@ static const char *menu_label(int item)
             snprintf(s, sizeof s, "VMU: %s", save_card_name(save_get_card()));
             return s;
         }
+    case MENU_BIOS:    return g_bios && g_use_bios ? "BIOS: Sega" : "BIOS: built-in";
     case MENU_COPY:    return "Copy to VMU";
     case MENU_RESET:   return "Reset";
-    case MENU_CLOSE:   return "Close";
+    case MENU_STOP:    return "Stop";
     case MENU_CREDITS: return "Credits";
     default:           return "Exit";
     }
@@ -1688,6 +1731,7 @@ static const char *menu_label(int item)
 
 static void menu_hint(int item, char *buf, size_t size)
 {
+    g_hint_a = g_hint_e = -1;
     switch (item)
     {
     case MENU_SOUND:
@@ -1705,12 +1749,27 @@ static void menu_hint(int item, char *buf, size_t size)
     case MENU_RESET:
         snprintf(buf, size, "Restart the program (its progress is saved first).");
         break;
-    case MENU_CLOSE:
+    case MENU_STOP:
         snprintf(buf, size, "Stop the program and go back to the file list.");
         break;
+    case MENU_BIOS:
+        if (!g_bios)
+            snprintf(buf, size, "The VMU BIOS: PotatoDC's own. To use Sega's, put it on the %s as VMU_BIOS.BIN.",
+                     g_standalone ? "romdisk (make BIOS=...)" : "disc or SD card");
+        else
+            snprintf(buf, size, "The VMU BIOS: Sega's (VMU_BIOS.BIN %s) or PotatoDC's own (A: change).%s",
+                     !strcmp(g_bios_from, "/rd") ? "built in" : !strcmp(g_bios_from, "/cd") ? "on the disc"
+                     : !strcmp(g_bios_from, "/sd") ? "on the SD card" : !strcmp(g_bios_from, "/pc") ? "on the PC"
+                     : "on the hard disk",
+                     g_playing && !g_vmu.rom != !g_use_bios ? " Used from the next Reset." : "");
+        break;
     case MENU_COPY:
-        snprintf(buf, size, "Copy %s to a real VMU%s.", menu_copy_target()->desc,
-                 g_playing ? ", with its saves" : "");
+        {
+            const char *name = menu_copy_target()->desc;
+            snprintf(buf, size, "Copy %s to a real VMU%s.", name, g_playing ? " with its saves" : "");
+            g_hint_a = 5;
+            g_hint_e = 5 + (int)strlen(name);
+        }
         break;
     case MENU_CREDITS:
         snprintf(buf, size, "Who made PotatoDC.");
@@ -1807,6 +1866,12 @@ static void menu_input(uint32_t down)
         save_set_card((save_get_card() + ((down & CONT_DPAD_LEFT) ? 8 : 1)) % 9);
         return;
     }
+    if (items[g_menu_sel] == MENU_BIOS && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
+    {
+        if (g_bios)
+            g_use_bios = !g_use_bios;       /* for the next start / Reset */
+        return;
+    }
     if (!(down & CONT_A))
         return;
     switch (items[g_menu_sel])
@@ -1819,7 +1884,7 @@ static void menu_input(uint32_t down)
         save_stop(&g_vmu);                  /* writes what is not saved yet */
         start_program();                    /* loads it again, with its save */
         break;
-    case MENU_CLOSE:
+    case MENU_STOP:
         g_menu = 0;
         stop_program();
         break;
@@ -1878,7 +1943,7 @@ static void panel_menu(void)
         txt_box(l, i, i == g_menu_sel ? g_theme.highlight : g_theme.text, menu_label(items[i]));
     }
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
-    panel_description(hint, g_theme.desc.lines);
+    panel_description_hl(hint, g_theme.desc.lines, g_hint_a, g_hint_e);
     panel_sound_exit(&g_theme.info, 1);
     help_bar(help, 3);
 }
@@ -1966,7 +2031,13 @@ static int start_program(void)
     long n;
     free(g_vms_data);
     n = load_program(g_cur.path, &g_vms_data, NULL);
-    if (n < 0 || vmue_load_game(&g_vmu, g_vms_data, (vmue_u32)n) != 0)
+    if (n < 0)
+    {
+        printf("cannot start %s\n", g_cur.path);
+        return -1;
+    }
+    g_vmu.rom = g_bios && g_use_bios ? g_bios : NULL;   /* menu: BIOS */
+    if (vmue_load_game(&g_vmu, g_vms_data, (vmue_u32)n) != 0)
     {
         printf("cannot start %s\n", g_cur.path);
         return -1;

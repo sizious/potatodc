@@ -109,10 +109,12 @@ Buttons of every controller are combined, and the analogue stick works as the
 D-pad. Playing: A, B as on the VMU, X = SLEEP, Y = MODE; L and R are not used.
 START opens the menu (the program pauses: it is not run while the menu, the
 credits or the copy screen are shown): Sound on/off, VMU (Auto / A1 ... D2,
-`save_set_card()`, for saves and Copy to VMU), Copy to VMU (the program
+`save_set_card()`, for saves and Copy to VMU), BIOS (Sega's / built-in:
+`g_use_bios`, applied to `g_vmu.rom` by `start_program()`, so from the next
+start or Reset), Copy to VMU (the program
 playing, or the file selected in the browser), Reset (while playing:
 `save_stop()` then `start_program()`, so the save is written and loaded
-again), Close (while playing in normal mode: back to the list), Credits, Exit
+again), Stop (while playing in normal mode: back to the list), Credits, Exit
 (leave PotatoDC). The credits are
 PotatoDC's own lines followed by the theme's `CREDITS.TXT` (plain text, one
 line per line, wrapped to the list width), scrolled with the D-pad.

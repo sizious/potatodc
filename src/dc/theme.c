@@ -136,6 +136,7 @@ static void layout_defaults(theme_layout *t)
     t->lcd_on    = 0xFF222C3A;
     t->lcd_off   = 0xFFA4B49C;
     t->bezel     = 0xFF303840;
+    t->name      = 0xFFFFE678;
     t->title = title;  t->list = list;  t->desc = desc;
     t->info = info;    t->copy = copy;  t->help = help;
     /* [play_description] / [play_info]: each key not given is taken from
@@ -152,6 +153,7 @@ static void layout_defaults(theme_layout *t)
     t->lcd_x = 200;    t->lcd_y = 101;     t->lcd_scale = 5;  t->lcd_bezel = 6;
     t->icons_show = 1; t->icons_size = 16; t->icons_gap = 2;
     t->prog_x = 32;    t->prog_y = 232;    t->prog_w = 576;   t->prog_h = 12;
+    t->prog_color = 0xFF60D060;             t->prog_back = 0x80000000;
     t->help_icon = 32; t->help_gap = 16;
 }
 
@@ -251,6 +253,7 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "lcd_on")) g_theme.lcd_on = c;
             else if (!strcmp(k, "lcd_off")) g_theme.lcd_off = c;
             else if (!strcmp(k, "bezel")) g_theme.bezel = c;
+            else if (!strcmp(k, "name")) g_theme.name = c;
         }
         else if (!strcmp(sect, "title"))       set_box(&g_theme.title, k, n);
         else if (!strcmp(sect, "description")) set_box(&g_theme.desc, k, n);
@@ -296,6 +299,8 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "y")) g_theme.prog_y = n;
             else if (!strcmp(k, "width")) g_theme.prog_w = n;
             else if (!strcmp(k, "height")) g_theme.prog_h = n;
+            else if (!strcmp(k, "color")) g_theme.prog_color = parse_color(v);
+            else if (!strcmp(k, "background")) g_theme.prog_back = parse_color(v);
         }
         else if (!strcmp(sect, "help"))
         {

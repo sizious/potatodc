@@ -70,9 +70,10 @@ L and R are not used.
 |---|---|
 | Sound | Turns the VMU sound on or off |
 | VMU | Which VMU saves and copies go to: Auto (the one that has the save, else the first one found) or A1, A2, B1 ... D2; A or left/right changes it |
+| BIOS | Which VMU BIOS runs the programs: Sega's (when a `VMU_BIOS.BIN` was found) or PotatoDC's own; A or left/right changes it, used from the next program start or Reset |
 | Copy to VMU | Copies the program you are playing, or the one selected in the list, to a real VMU |
 | Reset | Restarts the program you are playing (its progress is saved first) |
-| Close | Stops the program and goes back to the list (not on one-program discs) |
+| Stop | Stops the program and goes back to the list (not on one-program discs) |
 | Credits | Who made PotatoDC (and the theme) |
 | Exit | Leaves PotatoDC |
 

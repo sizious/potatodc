@@ -34,6 +34,7 @@ typedef struct
     int       font_size;                    /* px per character (atlas glyphs: 16) */
     uint32_t  text, dim, light, highlight, error, ok, bar;   /* 0xAARRGGBB */
     uint32_t  lcd_on, lcd_off, bezel;
+    uint32_t  name;                         /* a program's name in a menu hint */
     theme_box title;                        /* path / program name */
     theme_box list;                         /* file list (lines = rows) */
     int       bar_x, bar_w;                 /* highlight bar */
@@ -50,6 +51,7 @@ typedef struct
     float     lcd_scale;                    /* 1 = native 48x32, ratio always kept */
     int       icons_show, icons_size, icons_gap;   /* VMU status icons under the screen */
     int       prog_x, prog_y, prog_w, prog_h;
+    uint32_t  prog_color, prog_back;        /* progress bar: done part, the rest */
     theme_box help;                         /* help bar: x, y of the first icon, size = text */
     int       help_icon, help_gap;          /* icon size, space between items */
 } theme_layout;
