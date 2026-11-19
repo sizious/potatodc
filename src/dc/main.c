@@ -145,7 +145,7 @@ static const char *bios_name(int sel)
 {
     static char s[32];
     if (sel < 1 || sel > g_nbios)
-        return "BIOS: built-in/HLE";
+        return "BIOS: Built-in/HLE";
     snprintf(s, sizeof s, "BIOS: Sega %s", g_bioses[sel - 1].from);
     return s;
 }
@@ -1780,9 +1780,10 @@ static void menu_hint(int item, char *buf, size_t size)
         {
             char found[32];
             int n = save_cards_present(found, sizeof found);
-            snprintf(buf, size, "VMU for saves and copies%s. %s%s",
-                     save_get_card() ? "" : " (Auto: the one with the save, else the first)",
-                     n ? "Found: " : "No VMU found.", found);
+            snprintf(buf, size, "Use VMU%s%s for saves and copies.%s %s%s%s",
+                     save_get_card() ? " " : "", save_get_card() ? save_card_name(save_get_card()) : "",
+                     save_get_card() ? "" : " Auto selects the first usable one.",
+                     n ? "Found: " : "No VMU found.", found, n ? "." : "");
         }
         break;
     case MENU_RESET:
@@ -1793,8 +1794,8 @@ static void menu_hint(int item, char *buf, size_t size)
         break;
     case MENU_BIOS:
         if (!g_nbios)
-            snprintf(buf, size, "The VMU BIOS: built-in/HLE (PotatoDC's own). For Sega's, put it on the %s as VMU_BIOS.BIN.",
-                     g_standalone ? "romdisk (make BIOS=...)" : "disc or SD card");
+            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS (from VMU_BIOS.BIN %s). None found.",
+                     g_standalone ? "built in: make BIOS=..." : "on the root or in a BIOS folder");
         else
         {
             char found[48] = "";
@@ -1804,7 +1805,7 @@ static void menu_hint(int item, char *buf, size_t size)
                 size_t l = strlen(found);
                 snprintf(found + l, sizeof found - l, "%s%s", k ? " " : "", g_bioses[k].from);
             }
-            snprintf(buf, size, "The VMU BIOS: built-in/HLE, or Sega's VMU_BIOS.BIN on %s (A: change).%s",
+            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS (from VMU_BIOS.BIN on the root or in a BIOS folder). Found: %s.%s",
                      found, g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
         }
         break;
@@ -1899,6 +1900,11 @@ static void menu_input(uint32_t down)
     if (down & (CONT_B | CONT_START))
     {
         g_menu = 0;
+        return;
+    }
+    if (items[g_menu_sel] == MENU_SOUND && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
+    {
+        g_muted = !g_muted;
         return;
     }
     if (items[g_menu_sel] == MENU_VMU && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
@@ -2394,9 +2400,9 @@ int main(int argc, char **argv)
         {
             static int frames = 0;
             frames++;
-            if (frames == 300) down |= CONT_START;
-            if (frames == 360) down |= CONT_DPAD_DOWN;
-            if (frames == 480) down |= CONT_A;
+            if (frames == 300) down |= CONT_A; if (frames == 900) down |= CONT_START;
+            if (frames == 420 || frames == 1200) down |= CONT_DPAD_DOWN;
+            if (frames == 1) down |= 0;
         }
 #endif
 #ifdef AUTOEXIT

@@ -68,9 +68,9 @@ L and R are not used.
 
 | Item | What it does |
 |---|---|
-| Sound | Turns the VMU sound on or off |
+| Sound | Turns the VMU sound on or off (A or left/right) |
 | VMU | Which VMU saves and copies go to: Auto (the one that has the save, else the first one found) or A1, A2, B1 ... D2; A or left/right changes it |
-| BIOS | Which VMU BIOS runs the programs: built-in/HLE (PotatoDC's own) or one of the `VMU_BIOS.BIN` files found ("Sega /cd", "Sega /cd/BIOS" ...); A or left/right changes it, used from the next program start or Reset |
+| BIOS | Which VMU BIOS runs the programs: Built-in/HLE (PotatoDC's own) or one of the `VMU_BIOS.BIN` files found ("Sega /cd", "Sega /cd/BIOS" ...); A or left/right changes it, used from the next program start or Reset |
 | Copy to VMU | Copies the program you are playing, or the one selected in the list, to a real VMU |
 | Reset | Restarts the program you are playing (its progress is saved first) |
 | Stop | Stops the program and goes back to the list (not on one-program discs) |
