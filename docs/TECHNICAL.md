@@ -119,6 +119,18 @@ again), Stop (while playing in normal mode: back to the list), Credits, Exit
 PotatoDC's own lines followed by the theme's `CREDITS.TXT` (plain text, one
 line per line, wrapped to the list width), scrolled with the D-pad.
 
+**Long texts** (theme layout). `txt_box()` cuts a line to its box's `cols`
+and ends it with "..." when there is more, as the Intro Collection's menu
+does. The selected file in the list scrolls instead (`scroll_step()`, called
+every frame from the main loop, with the same timing as Manifest's
+`GetScrolledText()`): still for 60 frames, then one character every 8 frames
+to the end, still for 90 frames, then from the start again; a new selection
+starts it over. Names inside texts (program, file) are put between two
+`NAME_MARK` (`\001`) characters and drawn in the `[colors] name` colour;
+`wrap()` and `txt_box()` do not count the marks. A file without a VMI is
+described by its whole file name (`vms_file.desc`, up to 63 characters),
+wrapped in the description panel.
+
 ## Theme files at runtime
 
 `src/dc/theme.c` loads `/rd/THEME` (built in), then, in normal mode, a
