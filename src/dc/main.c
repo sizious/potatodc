@@ -2107,9 +2107,9 @@ static void build_credits(int cols)
         "PotatoDC",                         /* + " Ver. YYYYMMDD", see below */
         "A Visual Memory Unit (VMU) emulator for the Sega Dreamcast released under the MIT license.",
         "",
-        "C core rewrite and Dreamcast port by SiZiOUS (sizious.com).",
-        "",
         "Emulator core based on DreamPotato by Rikki Gibson (rikkigibson.github.io).",
+        "",
+        "C core rewrite and Dreamcast port by SiZiOUS (sizious.com).",
         "",
         "Based on ElysianVMU, libevmu and VMU BIOS disassembly by Falco Girgis (falcogirgis.net).",
         "",
