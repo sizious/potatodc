@@ -1143,7 +1143,21 @@ static void mirror_to_real_vmu(void)
     send_to_vmus(g_lcd_bits, 0);
 }
 
-/* Blank every VMU screen (leaving a program, leaving PotatoDC). */
+/* No program running (splash, file list, menu, About): the theme's VMU
+   icon (VMUICON.bmp), or a blank screen without one. Sent again only to a
+   VMU plugged in since (see send_to_vmus), at most ~20 times/s. */
+static void icon_to_real_vmus(int force)
+{
+    static const uint8_t blank[VMUE_LCD_BYTES];
+    const uint8_t *icon = theme_vmu_icon();
+    uint64_t now = timer_ms_gettime64();
+    if (!force && now - g_last_vmu_send < 50)
+        return;
+    g_last_vmu_send = now;
+    send_to_vmus(icon ? icon : blank, force);
+}
+
+/* Blank every VMU screen (leaving PotatoDC). */
 static void clear_real_vmus(void)
 {
     static const uint8_t blank[VMUE_LCD_BYTES];
@@ -1564,6 +1578,8 @@ static void render_frame(void)
         if (!g_copy_screen)                 /* the VMU may be busy with a copy */
             mirror_to_real_vmu();
     }
+    else if (!g_copy_screen)
+        icon_to_real_vmus(0);
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
     if (!theme_draw_background(g_copy_screen ? BG_MENU : g_menu == 2 ? BG_CREDITS : g_menu ? BG_MENU
@@ -2657,6 +2673,7 @@ static void run_splash(void)
     int image = theme_has_splash();
 
     splash_text(image);
+    icon_to_real_vmus(1);
     for (;;)
     {
         int t = (int)(timer_ms_gettime64() - t0), a;
@@ -2750,7 +2767,7 @@ static void stop_program(void)
     save_stop(&g_vmu);                  /* writes what is not saved yet */
     g_playing = 0;
     g_bios_mode = 0;
-    clear_real_vmus();
+    icon_to_real_vmus(1);               /* the program's last screen goes */
     selected_file();
 }
 

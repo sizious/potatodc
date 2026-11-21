@@ -253,7 +253,10 @@ colours come from the theme (plain layout: 8x). The four VMU status icons
 writes) are shown under it. Sound goes through `snd_stream` at 22050 Hz, and
 the screen is mirrored to the VMU in the first slot of every controller (A1,
 B1, C1, D1; rotated 180 degrees, since a VMU sits upside down in the
-controller). Every controller plays (buttons combined). Public names use the
+controller). While no program runs (splash, file list, menu, About) those
+VMUs show the theme's icon (`VMUICON.bmp`, 48x32, made into the 192-byte
+`VMUICON.BIN` by `tools/bmp2vmu.py`; `theme_vmu_icon()`; a VMU plugged in
+later gets it too). Every controller plays (buttons combined). Public names use the
 `vmue_` prefix because KOS already has `vmu_state`/`vmu_init`. The KOS 2.3
 sound driver is patched at start-up (`msr CPSR_c` -> `CPSR_fc`) so the stream
 also plays in Flycast/Demul.

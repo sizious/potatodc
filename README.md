@@ -19,7 +19,8 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
 - Works without Sega's official VMU BIOS; an authentic BIOS dump can also be added if you
   have one
 - Sound emulation, and the VMU's status icons (file, game, clock, flash) displayed under the screen
-- Mirrors the game display to every VMU connected to a controller (slots A1, B1, C1, D1)
+- Mirrors the game display to every VMU connected to a controller (slots A1, B1, C1, D1);
+  while no program runs, they show the PotatoDC icon (the theme's `VMUICON.bmp`), and they are blanked when you exit
 - Copies programs to a real VMU, featuring a progress bar and a chime when done
 - Preserves your game progress on a real VMU, just like a normal save
 - Themes: background, font, button icons, colours, layout, and splash screen

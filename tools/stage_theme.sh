@@ -7,6 +7,8 @@
 #   NAME.PVR           copied (name upper-cased)
 #   NAME.png           converted by png2pvr.py: BKGND / MENU / CREDITS / SPLASH -> bg,
 #                      FONT -> font, anything else (BTN_*, CURSOR, ARROW_*) -> icon
+#   VMUICON.bmp        converted by bmp2vmu.py to VMUICON.BIN (48x32, shown on the
+#                      real VMUs while no program runs); a ready VMUICON.BIN is copied
 #   TEMPLATE*, README*, other files: skipped
 # BKGND_FILE / FONT_FILE (.png or .PVR), when given, replace the folder's.
 here=$(dirname "$0")
@@ -38,6 +40,8 @@ if [ -n "$theme" ] && [ -d "$theme" ]; then
             txt) [ "$name" = CREDITS ] && cp "$f" "$out/CREDITS.TXT" && echo "$out/CREDITS.TXT: copied" ;;
             pvr) convert "$f" "$name" ;;
             png) [ -f "$theme/$name.PVR" ] || [ -f "$theme/$name.pvr" ] || convert "$f" "$name" ;;
+            bmp) [ "$name" = VMUICON ] && { python3 "$here/bmp2vmu.py" "$f" "$out/VMUICON.BIN" || exit 1; } ;;
+            bin) [ "$name" = VMUICON ] && cp "$f" "$out/VMUICON.BIN" && echo "$out/VMUICON.BIN: copied" ;;
         esac
     done
 fi

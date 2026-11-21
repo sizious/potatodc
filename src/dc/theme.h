@@ -76,6 +76,9 @@ int  theme_has_icon(int icon);
 int  theme_has_splash(void);
 /* Free the splash image once it has been shown (or will not be). */
 void theme_free_splash(void);
+/* The picture for the real VMUs while no program runs (VMUICON.BIN, 192
+   bytes: 48x32, 6 bytes per row, left pixel = high bit), or NULL */
+const uint8_t *theme_vmu_icon(void);
 /* The theme's CREDITS.TXT (text, lines separated by newlines), or NULL. */
 const char *theme_credits(void);
 

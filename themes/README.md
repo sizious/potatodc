@@ -33,6 +33,7 @@ for Manifest with DOSPVR are fully compatible). Filenames are case-insensitive (
 | `BTN_L`, `BTN_R` | 32x32 | Trigger icons (currently unused as analog triggers are unassigned) |
 | `CURSOR` | 32x32 | Rendered to the left of the selected item when `[list] cursor_x` is configured |
 | `ARROW_UP`, `ARROW_DN` | 32x32 | Rendered when the file list or credits text can be scrolled |
+| `VMUICON.bmp` | 48x32 | Picture shown on the real VMUs (A1-D1) while no program runs (splash, file list, menu, About); dark pixels are on. Converted at build time by `tools/bmp2vmu.py` to `VMUICON.BIN` (an external `THEME` folder needs the `.BIN`: `python tools/bmp2vmu.py VMUICON.bmp VMUICON.BIN`). Uncompressed BMP, 1, 4, 8, 24 or 32 bits. If omitted, the VMUs stay blank |
 | `CREDITS.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[credits]` width, preserving empty lines (e.g. theme name and author details) |
 
 When both a background (`BKGND` or `MENU`) **and** `FONT` are present, PotatoDC enables

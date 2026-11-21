@@ -459,11 +459,27 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
 /* Load what a theme folder has; a file found replaces the one loaded before
    (so a theme on the SD card overrides the built-in one). THEME.INI is read
    over the defaults, not over an earlier THEME.INI. */
+static uint8_t g_vmu_icon[192];    /* 48x32, 1 bit per pixel, VMU LCD layout */
+static int     g_has_vmu_icon;
+
 static void load_dir(const char *dir)
 {
     char path[64];
     int i;
     FILE *f;
+    /* VMUICON.BIN: the 192-byte VMU picture made from VMUICON.bmp */
+    snprintf(path, sizeof path, "%s/VMUICON.BIN", dir);
+    f = fopen(path, "rb");
+    if (f)
+    {
+        uint8_t buf[sizeof g_vmu_icon];
+        if (fread(buf, 1, sizeof buf, f) == sizeof buf)
+        {
+            memcpy(g_vmu_icon, buf, sizeof buf);
+            g_has_vmu_icon = 1;
+        }
+        fclose(f);
+    }
     replace(&g_bg, dir, "BKGND", KIND_BG);
     replace(&g_menu_bg, dir, "MENU", KIND_BG);
     replace(&g_credits_bg, dir, "CREDITS", KIND_BG);
@@ -501,6 +517,11 @@ static void load_dir(const char *dir)
         layout_defaults(&g_theme);
         load_ini(path);
     }
+}
+
+const uint8_t *theme_vmu_icon(void)
+{
+    return g_has_vmu_icon ? g_vmu_icon : NULL;
 }
 
 void theme_load(void)
