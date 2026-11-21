@@ -66,16 +66,18 @@ L and R are not used during gameplay.
 
 | Item | What it does |
 |---|---|
+| Resume | Goes back to the program (while playing; same as B) |
 | Sound | Toggles VMU sound on or off (A or Left/Right) |
 | VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
-| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected `VMU_BIOS.BIN` dump ("Sega /cd", "Sega /cd/BIOS", etc.); press A or Left/Right to change (applies on next program launch or Reset) |
+| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected `VMU_BIOS.BIN` dump ("Sega /cd", "Sega /cd/BIOS", etc.); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
 | Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
 | Reset | Restarts the currently running program (progress is saved first) |
 | Stop | Stops the program and returns to the file browser (unavailable on single-program discs) |
-| Credits | Displays PotatoDC and theme credits |
-| Exit | Exits PotatoDC |
+| About | PotatoDC's version and credits, and the theme's |
+| Exit | Leaves PotatoDC and returns to the main program (the disc's menu), the Dreamcast menu, or dcload |
 
-In the menu, navigate with Up/Down and press A; B or START closes it. Any
+In the menu, navigate with Up/Down (hold to repeat, faster and faster) and
+press A; B or START closes it. Any
 connected controller can be used, and the help bar at the bottom of the screen always
 shows active buttons.
 

@@ -147,7 +147,8 @@ extern const uint32_t exitgo_start[], exitgo_end[];
 void arch_shutdown(void);           /* kernel/arch/dreamcast/kernel/init.c */
 #define P2(a) ((((uintptr_t)(a)) & 0x1FFFFFFFu) | 0xA0000000u)
 
-const char *exit_target_name(void) { return "GinBoot"; }
+/* What Exit goes back to, for the player (GinBoot starts the disc's menu) */
+const char *exit_target_name(void) { return "the main program"; }
 
 static void launch_ginboot(void)
 {
@@ -180,7 +181,7 @@ static void launch_ginboot(void)
 #else
 const char *exit_target_name(void)
 {
-    return storage_has_dcload() ? "dcload" : "BIOS";
+    return storage_has_dcload() ? "dcload" : "the Dreamcast menu";
 }
 #endif
 

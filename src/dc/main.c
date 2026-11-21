@@ -1760,12 +1760,12 @@ static void leave(void);
 /* ---- Menu (START) and credits ------------------------------------------ */
 /*
  * START opens the menu, in the file browser and while a program plays (the
- * program pauses): Sound on/off, Copy to VMU (the program playing, or the
- * file selected), Credits, Exit (back to the list while playing; else leave
- * PotatoDC). Up/down choose, A selects, B or START close it.
+ * program pauses): Resume (while playing), Sound, VMU, BIOS (normal mode),
+ * Copy to VMU, Reset, Stop, About (the credits), Exit (leave PotatoDC).
+ * Up/down choose, A selects, B or START close it.
  */
-enum { MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_CREDITS, MENU_EXIT };
-#define MENU_MAX 8
+enum { MENU_RESUME, MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_ABOUT, MENU_EXIT };
+#define MENU_MAX 9
 
 /* The BIOS for the next program start or Reset: Sega's (if VMU_BIOS.BIN
    was found) or the built-in stand-ins */
@@ -1790,16 +1790,19 @@ static const vms_file *menu_copy_target(void)
 static int menu_items(int out[MENU_MAX])
 {
     int n = 0;
+    if (g_playing)
+        out[n++] = MENU_RESUME;
     out[n++] = MENU_SOUND;
     out[n++] = MENU_VMU;
-    out[n++] = MENU_BIOS;
+    if (!g_standalone)                      /* one-program discs: their built-in BIOS only */
+        out[n++] = MENU_BIOS;
     if (menu_copy_target())
         out[n++] = MENU_COPY;
     if (g_playing)
         out[n++] = MENU_RESET;
     if (g_playing && !g_standalone)
         out[n++] = MENU_STOP;
-    out[n++] = MENU_CREDITS;
+    out[n++] = MENU_ABOUT;
     out[n++] = MENU_EXIT;
     return n;
 }
@@ -1819,7 +1822,8 @@ static const char *menu_label(int item)
     case MENU_COPY:    return "Copy to VMU";
     case MENU_RESET:   return "Reset";
     case MENU_STOP:    return "Stop";
-    case MENU_CREDITS: return "Credits";
+    case MENU_RESUME:  return "Resume";
+    case MENU_ABOUT:   return "About";
     default:           return "Exit";
     }
 }
@@ -1868,11 +1872,14 @@ static void menu_hint(int item, char *buf, size_t size)
         snprintf(buf, size, "Copy \001%s\001 to a real VMU%s.", menu_copy_target()->desc,
                  g_playing ? " with its saves" : "");
         break;
-    case MENU_CREDITS:
-        snprintf(buf, size, "Who made PotatoDC.");
+    case MENU_RESUME:
+        snprintf(buf, size, "Go back to \001%s\001.", g_cur.desc);
+        break;
+    case MENU_ABOUT:
+        snprintf(buf, size, "PotatoDC's version and who made it.");
         break;
     default:
-        snprintf(buf, size, "Leave PotatoDC (to %s).", exit_target_name());
+        snprintf(buf, size, "Leave PotatoDC and return to %s.", exit_target_name());
     }
 }
 
@@ -1944,6 +1951,43 @@ static void build_credits(int cols)
     add_credit("Released under the MIT License.", cols);
 }
 
+/*
+ * Key repeat for up/down in the list and the menus, as in the Intro
+ * Collection's menu (Manifest/maple.c): one step on the press, then after
+ * 24 frames one every 6 frames, one every 3 after 84 frames, and one every
+ * frame after 144. Returns 1 when the key should act this frame.
+ */
+#define KEYREPEAT_DELAY   24
+#define KEYREPEAT_STAGE1  84
+#define KEYREPEAT_RATE1    6
+#define KEYREPEAT_STAGE2 144
+#define KEYREPEAT_RATE2    3
+#define KEYREPEAT_RATE3    1
+
+static int key_repeat(int held, int *held_frames, int *repeat)
+{
+    int rate;
+    if (!held)
+    {
+        *held_frames = *repeat = 0;
+        return 0;
+    }
+    if (*held_frames <= KEYREPEAT_STAGE2)
+        (*held_frames)++;
+    if (*held_frames == 1)
+        return 1;
+    if (*held_frames <= KEYREPEAT_DELAY)
+        return 0;
+    rate = *held_frames <= KEYREPEAT_STAGE1 ? KEYREPEAT_RATE1
+         : *held_frames <= KEYREPEAT_STAGE2 ? KEYREPEAT_RATE2 : KEYREPEAT_RATE3;
+    if (++*repeat >= rate)
+    {
+        *repeat = 0;
+        return 1;
+    }
+    return 0;
+}
+
 static void open_menu(void)
 {
     g_menu = 1;
@@ -2003,7 +2047,10 @@ static void menu_input(uint32_t down)
             g_copy_screen = 1;
         }
         break;
-    case MENU_CREDITS:
+    case MENU_RESUME:
+        g_menu = 0;
+        break;
+    case MENU_ABOUT:
         g_menu = 2;
         g_credits_top = 0;
         break;
@@ -2042,7 +2089,7 @@ static void panel_menu(void)
     int items[MENU_MAX], n = menu_items(items), i;
     char hint[160];
 
-    txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "Menu - paused" : "Menu");
+    txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
     for (i = 0; i < n; i++)
     {
         if (i == g_menu_sel)
@@ -2063,7 +2110,7 @@ static void panel_credits(void)
 
     build_credits(l->cols);
     if (g_theme.credits_title)
-        txt_box(&g_theme.title, 0, g_theme.text, "Credits");
+        txt_box(&g_theme.title, 0, g_theme.text, "About");
     for (i = 0; i < rows && g_credits_top + i < g_ncredits; i++)
         txt_box(l, i, i == 0 && g_credits_top == 0 ? g_theme.highlight : g_theme.text,
                 g_credit_lines[g_credits_top + i]);
@@ -2084,7 +2131,7 @@ static void draw_menu_text(void)
     int items[MENU_MAX], n = menu_items(items), i;
     char hint[160], line[LINE_BUF];
     txt_clear();
-    txt_line(0, 0xFFFF, g_playing ? "Menu - paused" : "Menu");
+    txt_line(0, 0xFFFF, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
     for (i = 0; i < n; i++)
     {
         snprintf(line, sizeof line, "%c %s", i == g_menu_sel ? '>' : ' ', menu_label(items[i]));
@@ -2106,7 +2153,7 @@ static void draw_credits_text(void)
     int i;
     build_credits(40);
     txt_clear();
-    txt_line(0, 0xFFFF, "Credits");
+    txt_line(0, 0xFFFF, "About");
     for (i = 0; i < 11 && g_credits_top + i < g_ncredits; i++)
         txt_line(2 + i, i == 0 && g_credits_top == 0 ? YELLOW : LIGHT, g_credit_lines[g_credits_top + i]);
     txt_line(15, GREY, "D-pad: scroll  B: back");
@@ -2436,6 +2483,19 @@ int main(int argc, char **argv)
         down = btn & ~prev;
         prev = btn;
         now = timer_us_gettime64();
+
+        {
+            /* Up/down held in the list and the menus repeat, faster and faster */
+            static int up_held, up_rep, dn_held, dn_rep;
+            int up = key_repeat((btn & CONT_DPAD_UP) != 0, &up_held, &up_rep);
+            int dn = key_repeat((btn & CONT_DPAD_DOWN) != 0, &dn_held, &dn_rep);
+            if (!g_playing || g_menu)
+            {
+                down &= ~(uint32_t)(CONT_DPAD_UP | CONT_DPAD_DOWN);
+                if (up) down |= CONT_DPAD_UP;
+                if (dn) down |= CONT_DPAD_DOWN;
+            }
+        }
 
 #ifdef AUTOCOPY
         /* make AUTOCOPY=1 (standalone): copy after 3 s, answering A;

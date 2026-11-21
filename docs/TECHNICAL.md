@@ -59,7 +59,7 @@ Other options: `THEME=dir` (or `THEME=` for none), `BKGND=` / `FONT=`,
 after changing `VMS`, `GINBOOT`, `BIOS` or the test defines. Test options:
 `AUTOOPEN=1` (normal mode: opens `/cd` and starts the first file),
 `AUTOPLAY=1` (presses A and the D-pad like `test/vmubatch.c`),
-`AUTOMENU=1` (opens the START menu, then Credits),
+`AUTOMENU=1` (opens the START menu, goes down to VMU and presses A),
 `AUTOCOPY=1` (standalone: R then A after 3 s), `AUTOCOPY=2` (R only, nothing
 written), `AUTOEXIT=<seconds>` (leave by itself), `EXTRA_CFLAGS=...`.
 
@@ -108,13 +108,14 @@ disc that way (checked in Flycast: found, played, exit to GinBoot and back).
 Buttons of every controller are combined, and the analogue stick works as the
 D-pad. Playing: A, B as on the VMU, X = SLEEP, Y = MODE; L and R are not used.
 START opens the menu (the program pauses: it is not run while the menu, the
-credits or the copy screen are shown): Sound on/off, VMU (Auto / A1 ... D2,
-`save_set_card()`, for saves and Copy to VMU), BIOS (built-in/HLE or one of
+credits or the copy screen are shown): Resume (while playing, as B), Sound on/off, VMU (Auto / A1 ... D2,
+`save_set_card()`, for saves and Copy to VMU), BIOS (normal mode only; built-in/HLE or one of
 the dumps found: `g_bios_sel`, applied to `g_vmu.rom` by `start_program()`,
 so from the next start or Reset), Copy to VMU (the program
 playing, or the file selected in the browser), Reset (while playing:
 `save_stop()` then `start_program()`, so the save is written and loaded
-again), Stop (while playing in normal mode: back to the list), Credits, Exit
+again), Stop (while playing in normal mode: back to the list), About (the
+credits), Exit
 (leave PotatoDC). The credits are
 PotatoDC's own lines followed by the theme's `CREDITS.TXT` (plain text, one
 line per line, wrapped to the list width), scrolled with the D-pad.
