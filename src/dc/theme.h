@@ -54,6 +54,7 @@ typedef struct
     uint32_t  prog_color, prog_back;        /* progress bar: done part, the rest */
     theme_box help;                         /* help bar: x, y of the first icon, size = text */
     int       help_icon, help_gap;          /* icon size, space between items */
+    theme_box version;                      /* "Ver. YYYYMMDD" on the splash screen; lines 0 = none */
 } theme_layout;
 
 extern theme_layout g_theme;

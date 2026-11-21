@@ -2224,22 +2224,32 @@ static void apply_layout(void)
 
 static uint32_t read_pads(void);
 
-static void splash_text(void)
+/* The splash screen's text: the version always ([version] in THEME.INI),
+   the title too when the theme has no SPLASH image */
+static void splash_text(int image)
 {
     static const char *const lines[] = { "VMU Emulator", "A DreamPotato rewrite", "for the Sega Dreamcast" };
     int i;
     txt_clear();
-    if (theme_has_font())
+    if (image)
+    {
+        if (theme_has_font() && g_theme.version.lines > 0)
+            txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, g_theme.text, potato_version());
+    }
+    else if (theme_has_font())
     {
         txt_argb((640 - 8 * 32) / 2, 128, 32, g_theme.text, "PotatoDC");
         for (i = 0; i < 3; i++)
             txt_argb((640 - (int)strlen(lines[i]) * 16) / 2, 180 + i * 24, 16, i ? g_theme.light : g_theme.highlight, lines[i]);
+        if (g_theme.version.lines > 0)
+            txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, g_theme.text, potato_version());
     }
     else
     {
         txt_at((640 - 8 * 12) / 2, 168, 12, 0xFFFF, "PotatoDC");
         for (i = 0; i < 3; i++)
             txt_at((640 - (int)strlen(lines[i]) * 12) / 2, 216 + i * 24, 12, i ? rgb565(200, 200, 200) : rgb565(255, 230, 120), lines[i]);
+        txt_at((640 - (int)strlen(potato_version()) * 12) / 2, 312, 12, rgb565(150, 150, 150), potato_version());
     }
     txt_upload();
 }
@@ -2251,8 +2261,7 @@ static void run_splash(void)
     uint32_t prev = read_pads();
     int image = theme_has_splash();
 
-    if (!image)
-        splash_text();
+    splash_text(image);
     for (;;)
     {
         int t = (int)(timer_ms_gettime64() - t0), a;
@@ -2278,8 +2287,7 @@ static void run_splash(void)
             quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
         pvr_list_finish();
         pvr_list_begin(PVR_LIST_TR_POLY);
-        if (!image)
-            draw_text_layer();
+        draw_text_layer();
         /* fade: black on top, transparent when a = 255 */
         quad(0, 0, 0, PVR_LIST_TR_POLY, 0, 0, 640, 480, 0, 0, (uint32_t)(255 - a) << 24, 9.0f);
         pvr_list_finish();
