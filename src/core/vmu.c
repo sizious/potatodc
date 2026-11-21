@@ -1036,7 +1036,7 @@ vmue_u32 vmue_step(vmue_state *vmu)
     if (vmu->status != VMUE_RUNNING)
         return 1;
 
-    if (vmu->bank == VMUE_BANK_ROM && vmu->rom != 0 && vmu->pc == 0x1F0)
+    if (vmu->bank == VMUE_BANK_ROM && vmu->rom != 0 && vmu->pc == 0x1F0 && !vmu->bios_menu)
     {
         /* EXIT_EX with the real BIOS: it would go back to its own menu (clock
            mode); stop here as with the stand-ins, the player decides. */
@@ -1193,6 +1193,67 @@ static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
     vmu->sfr[SFR_EXT] ^= 0x01;                      /* not1 ext,0 */
     vmu->bank = (vmue_u8)ext_to_bank(vmu->sfr[SFR_EXT]);
     vmu->pc = 0;
+}
+
+static vmue_u8 bcd2(int v)                 /* two BCD digits */
+{
+    return (vmue_u8)(((v / 10) % 10) << 4 | (v % 10));
+}
+
+static void wr16(vmue_u8 *p, vmue_u16 v)
+{
+    p[0] = (vmue_u8)(v & 0xFF);
+    p[1] = (vmue_u8)(v >> 8);
+}
+
+void vmue_format_flash(vmue_state *vmu, int year, int month, int day, int hour, int minute, int second)
+{
+    /* the layout DreamPotato's FileSystem.InitializeFileSystem() writes */
+    vmue_u8 *root = &vmu->flash[255 * 512], *fat = &vmu->flash[254 * 512];
+    vmue_u32 i;
+    int b;
+
+    for (i = 0; i < VMUE_FLASH_SIZE; i++)
+        vmu->flash[i] = 0x00;
+    for (i = 0; i < 16; i++)
+        root[i] = 0x55;                             /* formatted */
+    root[0x10] = 0x01;                              /* custom colour: */
+    root[0x11] = 0xFF; root[0x12] = 0xFF; root[0x13] = 0xFF; root[0x14] = 0x64;   /* B G R A */
+    root[0x30] = bcd2(year / 100); root[0x31] = bcd2(year % 100);
+    root[0x32] = bcd2(month); root[0x33] = bcd2(day);
+    root[0x34] = bcd2(hour); root[0x35] = bcd2(minute); root[0x36] = bcd2(second);
+    root[0x37] = 0;                                 /* day of the week, unused */
+    wr16(root + 0x40, 0xFF);                        /* last block */
+    wr16(root + 0x42, 0);                           /* partition */
+    wr16(root + 0x44, 255);                         /* root block */
+    wr16(root + 0x46, 254);                         /* FAT */
+    wr16(root + 0x48, 1);
+    wr16(root + 0x4A, 253);                         /* directory: last block, size */
+    wr16(root + 0x4C, 13);
+    root[0x4E] = 0;                                 /* icon */
+    root[0x4F] = 0;                                 /* sort */
+    wr16(root + 0x50, 200);                         /* hidden area: first block, size */
+    wr16(root + 0x52, 256 - 200 - 13 - 1 - 1);
+    wr16(root + 0x54, 0);                           /* game area: first block, size */
+    wr16(root + 0x56, 128);
+
+    for (b = 0; b < 256; b++)
+        wr16(fat + 2 * b, 0xFFFC);                  /* free */
+    wr16(fat + 2 * 255, 0xFFFA);                    /* root: one block */
+    wr16(fat + 2 * 254, 0xFFFA);                    /* FAT: one block */
+    for (b = 253; b > 241; b--)
+        wr16(fat + 2 * b, (vmue_u16)(b - 1));       /* directory, from 253 down */
+    wr16(fat + 2 * 241, 0xFFFA);
+}
+
+int vmue_boot_bios(vmue_state *vmu)
+{
+    if (!vmu->rom)
+        return -1;
+    vmue_reset(vmu);                                /* PC 0 in the BIOS */
+    vmu->bios_menu = 1;
+    vmu->flash_writes = 0;
+    return 0;
 }
 
 int vmue_load_game(vmue_state *vmu, const vmue_u8 *vms, vmue_u32 size)

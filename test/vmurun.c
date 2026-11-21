@@ -2,6 +2,7 @@
  * vmurun.c - headless PC test harness for the VMU core.
  *
  *   vmurun <file.vms> [seconds] [out_prefix] [every_n_frames] [press_spec]
+ *   VMU_BIOS=dump.bin vmurun BIOS ...   (runs the BIOS on an empty VMU)
  *
  * Runs the program at 60 frames per second of emulated time and writes:
  *   <out_prefix>.png  contact sheet of LCD frames (one every N frames)
@@ -179,12 +180,20 @@ int main(int argc, char **argv)
     if (argc > 5) press = argv[5];
     if (every < 1) every = 1;
 
-    fp = fopen(path, "rb");
-    if (!fp) { fprintf(stderr, "cannot open %s\n", path); return 1; }
+    if (!strcmp(path, "BIOS"))
+    {
+        vms = (unsigned char *)malloc(1);
+        size = 0;
+        fp = NULL;
+    }
+    else if (!(fp = fopen(path, "rb"))) { fprintf(stderr, "cannot open %s\n", path); return 1; }
+    if (fp)
+    {
     fseek(fp, 0, SEEK_END); size = ftell(fp); fseek(fp, 0, SEEK_SET);
     vms = (unsigned char *)malloc((size_t)size);
     if (fread(vms, 1, (size_t)size, fp) != (size_t)size) { fclose(fp); return 1; }
     fclose(fp);
+    }
 
     {
         /* VMU_BIOS=path/to/dump.bin: run the program with an official BIOS */
@@ -198,9 +207,17 @@ int main(int argc, char **argv)
         if (ok) printf("bios            : %s\n", bp);
     }
     vmue_audio_config(&g_vmu, 22050, 8000);
+    if (!size)
+    {
+        vmue_format_flash(&g_vmu, 2026, 11, 15, 12, 0, 0);
+        if (vmue_boot_bios(&g_vmu) != 0) { fprintf(stderr, "BIOS mode needs VMU_BIOS=dump.bin\n"); return 1; }
+    }
+    else
+    {
     size = (long)host_dci_to_vms(argv[1], vms, (vmue_u32)size);
     if (vmue_load_game(&g_vmu, vms, (vmue_u32)size) != 0) { fprintf(stderr, "file too big\n"); return 1; }
     vmue_set_date(&g_vmu, 2026, 11, 15, 12, 0, 0);
+    }
 
     frames = (int)(seconds * 60.0);
     shots = (frames + every - 1) / every;

@@ -200,6 +200,17 @@ empty. Every one accepted is kept (up to 10, 64 KB each); the first is the
 default, and the menu picks another one or the stand-ins. With a BIOS the program's calls run the real
 code; the game still starts directly (no BIOS menu) and EXIT_EX still ends it.
 
+**Run BIOS** (START menu, normal mode, a Sega BIOS chosen). `start_bios()`
+formats the flash as an empty VMU (`vmue_format_flash()`: the layout
+DreamPotato's `FileSystem.InitializeFileSystem()` writes: root block 255, FAT
+254, directory 253..241 (13 blocks), 200 user blocks, hidden area 200..240,
+game area 0..127, dated from the Dreamcast clock) and starts the BIOS from
+reset (`vmue_boot_bios()`: PC 0 in ROM, the date setting first). It sets
+`bios_menu`, so EXIT_EX at `$01F0` runs the BIOS code (back to its menu)
+instead of stopping. Reset formats and boots again; Copy to VMU is hidden;
+nothing is saved. `VMU_BIOS=dump.bin build/test/vmurun.exe BIOS 20 out 60`
+runs the same on the PC (presses as for a program).
+
 ## Game saves
 
 `src/dc/save.c`. The core counts the bytes written to flash

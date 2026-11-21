@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
 #include <dc/sound/stream.h>
 #include <dc/maple/vmu.h>
 #include <dc/vmufs.h>
@@ -99,6 +100,7 @@ typedef struct
 
 static vmue_state  g_vmu;
 static vms_file   g_cur;             /* the program being played (or copied) */
+static int        g_bios_mode;       /* menu Run BIOS: the Sega BIOS runs on an empty VMU */
 static int        g_playing;         /* 1 while a program runs */
 static int        g_menu;            /* START menu: 0 none, 1 menu, 2 credits */
 static int        g_standalone;      /* the romdisk had a .VMS */
@@ -1764,8 +1766,8 @@ static void leave(void);
  * Copy to VMU, Reset, Stop, About (the credits), Exit (leave PotatoDC).
  * Up/down choose, A selects, B or START close it.
  */
-enum { MENU_RESUME, MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_ABOUT, MENU_EXIT };
-#define MENU_MAX 9
+enum { MENU_RESUME, MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_ABOUT, MENU_EXIT };
+#define MENU_MAX 10
 
 /* The BIOS for the next program start or Reset: Sega's (if VMU_BIOS.BIN
    was found) or the built-in stand-ins */
@@ -1780,10 +1782,13 @@ static int        g_ncredits;
 static int        g_credits_cols;    /* width they were wrapped to */
 
 static void stop_program(void);
+static int  start_bios(void);
 static int  start_program(void);
 
 static const vms_file *menu_copy_target(void)
 {
+    if (g_bios_mode)
+        return NULL;                        /* nothing to copy: the BIOS is running */
     return g_playing ? &g_cur : selected_file();
 }
 
@@ -1795,7 +1800,11 @@ static int menu_items(int out[MENU_MAX])
     out[n++] = MENU_SOUND;
     out[n++] = MENU_VMU;
     if (!g_standalone)                      /* one-program discs: their built-in BIOS only */
+    {
         out[n++] = MENU_BIOS;
+        if (g_bios_sel)                     /* a Sega BIOS is chosen */
+            out[n++] = MENU_RUNBIOS;
+    }
     if (menu_copy_target())
         out[n++] = MENU_COPY;
     if (g_playing)
@@ -1823,6 +1832,7 @@ static const char *menu_label(int item)
     case MENU_RESET:   return "Reset";
     case MENU_STOP:    return "Stop";
     case MENU_RESUME:  return "Resume";
+    case MENU_RUNBIOS: return "Run BIOS";
     case MENU_ABOUT:   return "About";
     default:           return "Exit";
     }
@@ -1846,7 +1856,10 @@ static void menu_hint(int item, char *buf, size_t size)
         }
         break;
     case MENU_RESET:
-        snprintf(buf, size, "Restart \001%s\001 (its progress is saved first).", g_cur.desc);
+        if (g_bios_mode)
+            snprintf(buf, size, "Restart the BIOS on an empty VMU.");
+        else
+            snprintf(buf, size, "Restart \001%s\001 (its progress is saved first).", g_cur.desc);
         break;
     case MENU_STOP:
         snprintf(buf, size, "Stop \001%s\001 and go back to the file list.", g_cur.desc);
@@ -1874,6 +1887,10 @@ static void menu_hint(int item, char *buf, size_t size)
         break;
     case MENU_RESUME:
         snprintf(buf, size, "Go back to \001%s\001.", g_cur.desc);
+        break;
+    case MENU_RUNBIOS:
+        snprintf(buf, size, "Start the Sega BIOS on an empty VMU, as a real one: set the date, then MODE for its menus.%s",
+                 g_playing && !g_bios_mode ? " Stops the program." : " Nothing is saved.");
         break;
     case MENU_ABOUT:
         snprintf(buf, size, "PotatoDC's version and who made it.");
@@ -2041,6 +2058,11 @@ static void menu_input(uint32_t down)
         break;
     case MENU_RESET:
         g_menu = 0;
+        if (g_bios_mode)
+        {
+            start_bios();                   /* an empty VMU again */
+            break;
+        }
         save_stop(&g_vmu);                  /* writes what is not saved yet */
         start_program();                    /* loads it again, with its save */
         break;
@@ -2058,6 +2080,13 @@ static void menu_input(uint32_t down)
         break;
     case MENU_RESUME:
         g_menu = 0;
+        break;
+    case MENU_RUNBIOS:
+        g_menu = 0;
+        if (g_playing)
+            save_stop(&g_vmu);              /* writes what is not saved yet */
+        if (start_bios() != 0)
+            stop_program();
         break;
     case MENU_ABOUT:
         g_menu = 2;
@@ -2192,6 +2221,7 @@ static void redraw(void)
 static int start_program(void)
 {
     long n;
+    g_bios_mode = 0;
     free(g_vms_data);
     n = load_program(g_cur.path, &g_vms_data, NULL);
     if (n < 0)
@@ -2212,6 +2242,37 @@ static int start_program(void)
     memset(g_sent_ok, 0, sizeof g_sent_ok);
     g_playing = 1;
     printf("playing %s (%s)\n", g_cur.path, g_cur.desc);
+    return 0;
+}
+
+/*
+ * Menu Run BIOS (normal mode, a Sega BIOS chosen): the BIOS starts from
+ * reset on an empty, formatted VMU, as a real VMU with a new battery: date
+ * setting, then its menus. Games started from its Game mode go back to it.
+ * Nothing is saved to a real VMU.
+ */
+static int start_bios(void)
+{
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    if (g_bios_sel < 1 || g_bios_sel > g_nbios)
+        return -1;
+    g_bios_run = g_bios_sel;
+    g_vmu.rom = g_bioses[g_bios_run - 1].data;
+    if (tm && tm->tm_year + 1900 >= 2000)
+        vmue_format_flash(&g_vmu, tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
+                          tm->tm_hour, tm->tm_min, tm->tm_sec);
+    else
+        vmue_format_flash(&g_vmu, 2000, 1, 1, 0, 0, 0);
+    if (vmue_boot_bios(&g_vmu) != 0)
+        return -1;
+    memset(&g_cur, 0, sizeof g_cur);
+    snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS (Sega %s)", g_bioses[g_bios_run - 1].from);
+    memset(g_level, 0, sizeof g_level);
+    memset(g_sent_ok, 0, sizeof g_sent_ok);
+    g_bios_mode = 1;
+    g_playing = 1;
+    printf("running the BIOS from %s\n", g_bioses[g_bios_run - 1].from);
     return 0;
 }
 
@@ -2410,6 +2471,7 @@ static void stop_program(void)
 {
     save_stop(&g_vmu);                  /* writes what is not saved yet */
     g_playing = 0;
+    g_bios_mode = 0;
     clear_real_vmus();
     selected_file();
 }

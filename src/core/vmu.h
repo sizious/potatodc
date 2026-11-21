@@ -100,6 +100,7 @@ typedef struct vmue_state
     vmue_u8  status;                 /* VMUE_RUNNING / VMUE_EXITED / VMUE_BAD_BIOS_CALL */
     vmue_u16 bad_call_pc;
     vmue_u32 flash_writes;           /* flash bytes written since the game was loaded (saves) */
+    vmue_u8  bios_menu;              /* started with vmue_boot_bios(): EXIT_EX goes back to the BIOS menu */
 } vmue_state;
 
 /* Lifecycle */
@@ -109,6 +110,16 @@ void    vmue_reset(vmue_state *vmu);
 /* Load a game VMS (raw file contents) into flash at block 0 and prepare it to
  * start as the BIOS would. Returns 0 on success, -1 if the file is too big. */
 int     vmue_load_game(vmue_state *vmu, const vmue_u8 *vms, vmue_u32 size);
+
+/* Format the flash as an empty VMU (the BIOS' own layout: root block 255,
+ * FAT 254, 13 directory blocks 253..241, 200 user blocks), dated as given. */
+void    vmue_format_flash(vmue_state *vmu, int year, int month, int day, int hour, int minute, int second);
+
+/* Start the official BIOS from reset, as a real VMU (date setting, then its
+ * menu: file manager, Game, clock), with the flash as it is. A game ended
+ * with EXIT_EX then goes back to the BIOS menu instead of stopping.
+ * Returns -1 without a BIOS image (vmue_init). */
+int     vmue_boot_bios(vmue_state *vmu);
 
 /* Set the clock the program sees (binary, like the BIOS keeps it). */
 void    vmue_set_date(vmue_state *vmu, int year, int month, int day, int hour, int minute, int second);
