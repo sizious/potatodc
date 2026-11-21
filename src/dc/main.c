@@ -146,7 +146,7 @@ static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; f
 static int        g_bios_run;        /* the one the program runs with */
 
 /* "BIOS: Sega /cd", "BIOS: built-in/HLE" */
-/* "BIOS: v1.005 (1999/10/26) [315-6208-05]" (its own version string),
+/* "BIOS: v1.005 (1999/10/26)" (its own version string),
    "BIOS: Sega /cd" when it has none, or "BIOS: Built-in/HLE" */
 /* A kept BIOS's file name ("vmu_bios.bin"), without its folder */
 static const char *bios_file(int k)
@@ -326,7 +326,7 @@ static void make_file(vms_file *vf, const char *dir, const char *name)
  * empty) is kept; the menu picks one of them or the built-in stand-ins
  * (core/vmu_hle.c). The first one found is used by default.
  */
-/* "v1.005 (1999/10/26) [315-6208-05]" from the BIOS's own
+/* "v1.005 (1999/10/26)" from the BIOS's own
    "Version 1.005,1999/10/26,315-6208-05,..." string (US and Japanese dumps
    have it), or "" */
 static void bios_version(const uint8_t *rom, char *out, size_t size)
@@ -336,14 +336,10 @@ static void bios_version(const uint8_t *rom, char *out, size_t size)
     for (i = 0; i + 8 < BIOS_SIZE; i++)
         if (!memcmp(rom + i, "Version ", 8))
         {
-            const char *v = (const char *)rom + i + 8, *c1, *c2, *c3;
+            const char *v = (const char *)rom + i + 8, *c1, *c2;
             c1 = memchr(v, ',', 16);
             c2 = c1 ? memchr(c1 + 1, ',', 16) : NULL;
-            c3 = c2 ? memchr(c2 + 1, ',', 16) : NULL;
-            if (c1 && c2 && c3)
-                snprintf(out, size, "v%.*s (%.*s) [%.*s]", (int)(c1 - v), v,
-                         (int)(c2 - c1 - 1), c1 + 1, (int)(c3 - c2 - 1), c2 + 1);
-            else if (c1 && c2)
+            if (c1 && c2)                   /* the part number after it is left out */
                 snprintf(out, size, "v%.*s (%.*s)", (int)(c1 - v), v, (int)(c2 - c1 - 1), c1 + 1);
             else if (c1)
                 snprintf(out, size, "v%.*s", (int)(c1 - v), v);
@@ -2451,7 +2447,8 @@ static int start_bios(void)
     if (image)
         snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %s", name ? name + 1 : g_bios_image);
     else
-        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %s", bios_file(g_bios_run - 1));
+        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS %s",
+                 g_bioses[g_bios_run - 1].ver[0] ? g_bioses[g_bios_run - 1].ver : bios_file(g_bios_run - 1));
     memset(g_level, 0, sizeof g_level);
     memset(g_sent_ok, 0, sizeof g_sent_ok);
     g_bios_mode = 1;
