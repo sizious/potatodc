@@ -35,6 +35,7 @@ typedef struct
     uint32_t  text, dim, light, highlight, error, ok, bar;   /* 0xAARRGGBB */
     uint32_t  lcd_on, lcd_off, bezel;
     uint32_t  name;                         /* a program's name in a menu hint */
+    uint32_t  entry;                        /* "Device", "Folder" ... under the list; 0 = dim */
     theme_box title;                        /* path / program name */
     theme_box list;                         /* file list (lines = rows) */
     int       bar_x, bar_w;                 /* highlight bar */

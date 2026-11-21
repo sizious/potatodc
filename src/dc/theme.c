@@ -256,6 +256,7 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "lcd_off")) g_theme.lcd_off = c;
             else if (!strcmp(k, "bezel")) g_theme.bezel = c;
             else if (!strcmp(k, "name")) g_theme.name = c;
+            else if (!strcmp(k, "entry")) g_theme.entry = c;
         }
         else if (!strcmp(sect, "title"))       set_box(&g_theme.title, k, n);
         else if (!strcmp(sect, "description")) set_box(&g_theme.desc, k, n);

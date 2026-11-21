@@ -1711,7 +1711,7 @@ static void panel_browser(void)
         txt_box(d, d->lines - 1, g_theme.dim, line);
     }
     else if (g_nent > 0 && g_ent[g_sel].dir)
-        txt_box(d, 0, g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
+        txt_box(d, 0, g_theme.entry ? g_theme.entry : g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
     panel_sound_exit(&g_theme.info, 1);
 
     if (sel) help_bar(help_file, 4);
