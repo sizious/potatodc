@@ -54,7 +54,7 @@ while `default/THEME.INI` specifies `MENU`, `CREDITS`, and distinct screen secti
 | Section | Keys |
 |---|---|
 | `[theme]` | `font_size` (pixels per character; atlas glyphs are 16 px) |
-| `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight bar; alpha transparency recommended), `lcd_off` (VMU LCD background), `lcd_on` (VMU active pixels; grayscale shades blend between on and off), `bezel`, `name` (program and file titles highlighted within text: menu hints, copy dialogs, "File:" lines), `entry` ("Device", "Folder", "Parent folder" in the description panel; default: `dim`) |
+| `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight bar; alpha transparency recommended), `lcd_off` (VMU LCD background), `lcd_on` (VMU active pixels; grayscale shades blend between on and off), `bezel`, `name` (program and file titles highlighted within text: menu hints, copy dialogs, "File:" lines), `entry` ("File:", "Device", "Folder", "Parent folder" in the description panel; default: `dim`), `popup` and `popup_border` (confirmation box: inside, 2 px frame) |
 | `[title]` | Header display (directory path or program title): `x`, `y`, `cols`, `size` |
 | `[list]` | File list browser: `x`, `y`, `cols`, `rows`, `row_height`, `size`, `bar_x`, `bar_width`, `cursor_x` (-1 disables cursor), `arrows_x` (-1 disables arrows), `arrow_up_y`, `arrow_down_y` |
 | `[lcd]` | In-game VMU screen: `x` (or `center`), `y`, `scale`, `bezel`. `scale` 1.0 = native 48x32 pixels, decimal values supported (e.g. 5.5 = 264x176); maintains 3:2 aspect ratio, automatically fitting within the 640x480 boundary. Integer scales produce crisp uniform pixels |
@@ -66,6 +66,7 @@ while `default/THEME.INI` specifies `MENU`, `CREDITS`, and distinct screen secti
 | `[play_description]`, `[play_info]` | Matching description and info panels during gameplay (save state, BIOS version, filename, audio): identical options, inheriting missing values from `[description]` and `[info]`. Set `lines = 0` to hide when `BKGND` lacks dedicated panels |
 | `[credits]` | Credits viewer: `x`, `y`, `cols`, `rows`, `size`, `row_height`, `arrows_x`, `arrow_up_y`, `arrow_down_y` (inherits missing values from `[list]`), `title` and `help` (0 hides title or help bar; B or START still exits), `version_x`, `version_y`, `version_size` ("PotatoDC Ver. YYYYMMDD" at a fixed place, in `highlight`; without `version_x` it is the first line of the scrolling text) |
 | `[version]` | "Ver. YYYYMMDD" on the splash screen, in the `text` colour: `x`, `y`, `size`, `lines` (0 hides it). Default: bottom left (16, 456), size 12 |
+| `[popup]` | confirmation box (Reset, Stop, Exit, Run BIOS over a program; START confirms, B cancels): `x`, `y`, `width`, `height`; its question: `text_x`, `text_y`, `cols`, `lines`, `size`, `row_height`. Default: 96, 168, 448x112, text at 112, 184, 26 columns |
 | `[help]` | Dynamic help bar: `x`, `y` (icon top position), `icon` (icon dimension), `size` (text label size), `gap` (spacing between button hints) |
 
 ## Layout template

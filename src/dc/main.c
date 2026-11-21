@@ -668,6 +668,9 @@ static txt_item   g_items[MAX_ITEMS];
 static int        g_nitems;
 static int        g_panels;          /* theme layout (BKGND + FONT): THEME.INI positions */
 static int        g_bar_y = -1;      /* highlight bar behind the selected row */
+/* Confirmation popup (menu items that lose the running state): its box,
+   drawn behind the text when w > 0 (see draw_text_layer) */
+static int        g_popup_x, g_popup_y, g_popup_w, g_popup_h;
 
 /* VMU screen on the TV: big in the classic layout, where THEME.INI says in
    the theme layout (apply_layout) */
@@ -685,6 +688,7 @@ static void txt_clear(void)
 {
     g_nitems = 0;
     g_bar_y = -1;
+    g_popup_w = 0;
     if (!theme_has_font())
         memset(g_txt_pix, 0, TXT_W * TXT_H * 2);
 }
@@ -696,6 +700,9 @@ static void txt_clear(void)
  * room: wrap() and txt_box() only count the characters shown.
  */
 #define NAME_MARK '\001'
+
+/* "File:", "Device", "Folder" ... ([colors] entry, else dim) */
+#define ENTRY_COLOR (g_theme.entry ? g_theme.entry : g_theme.dim)
 
 static void strip_marks(char *dst, size_t size, const char *s)
 {
@@ -928,6 +935,13 @@ static void draw_text_layer(void)
     pvr_vertex_t v;
     int i;
 
+    if (g_popup_w > 0)      /* confirmation popup: frame, then its inside */
+    {
+        quad(0, 0, 0, PVR_LIST_TR_POLY, g_popup_x - 2, g_popup_y - 2, g_popup_x + g_popup_w + 2,
+             g_popup_y + g_popup_h + 2, 0, 0, g_theme.popup_border, 3.4f);
+        quad(0, 0, 0, PVR_LIST_TR_POLY, g_popup_x, g_popup_y, g_popup_x + g_popup_w,
+             g_popup_y + g_popup_h, 0, 0, g_theme.popup, 3.5f);
+    }
     if (g_bar_y >= 0)       /* highlight bar behind the selected list row */
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_theme.bar_x, g_bar_y - 1, g_theme.bar_x + g_theme.bar_w,
              g_bar_y + g_theme.list.row_h + 1, 0, 0, g_theme.bar, 3.5f);
@@ -1805,10 +1819,10 @@ static void panel_browser(void)
     {
         panel_description(sel->desc, d->lines > 2 ? d->lines - 2 : 1);
         snprintf(line, sizeof line, "File: \001%s\001", sel->name);
-        txt_box(d, d->lines - 1, g_theme.dim, line);
+        txt_box(d, d->lines - 1, ENTRY_COLOR, line);
     }
     else if (g_nent > 0 && g_ent[g_sel].dir)
-        txt_box(d, 0, g_theme.entry ? g_theme.entry : g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
+        txt_box(d, 0, ENTRY_COLOR, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
     panel_sound_exit(&g_theme.info, 1);
 
     {
@@ -1843,7 +1857,7 @@ static void panel_play(void)
     if (d->lines >= 2)
     {
         snprintf(line, sizeof line, "File: \001%s\001", g_cur.name);
-        txt_box(d, d->lines - 1, g_theme.dim, line);
+        txt_box(d, d->lines - 1, ENTRY_COLOR, line);
     }
     panel_sound_exit(&g_theme.play_info, g_standalone);
     help_bar(help, 6);
@@ -1884,6 +1898,7 @@ enum { MENU_RESUME, MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY, ME
 
 
 static int        g_menu_sel;
+static int        g_confirm = -1;    /* item waiting for START (confirm) or B (cancel) */
 static int        g_credits_top;
 
 #define CREDITS_MAX 96
@@ -2147,13 +2162,57 @@ static int key_repeat(int held, int *held_frames, int *repeat)
 
 static void open_menu(void)
 {
+    g_confirm = -1;
     g_menu = 1;
     g_menu_sel = 0;
 }
 
+
+/* Reset, Stop, Exit, and Run BIOS over a running program: asked first */
+static int menu_needs_confirm(int item)
+{
+    return item == MENU_RESET || item == MENU_STOP || item == MENU_EXIT
+        || (item == MENU_RUNBIOS && g_playing);
+}
+
+static void confirm_question(int item, char *buf, size_t size)
+{
+    switch (item)
+    {
+    case MENU_RESET:
+        if (g_bios_mode)
+            snprintf(buf, size, "Restart the BIOS on an empty VMU?");
+        else
+            snprintf(buf, size, "Restart \001%s\001? Its progress is saved first.", g_cur.desc);
+        break;
+    case MENU_STOP:
+        snprintf(buf, size, "Stop \001%s\001 and go back to the file list?", g_cur.desc);
+        break;
+    case MENU_RUNBIOS:
+        snprintf(buf, size, "Stop \001%s\001 and start the BIOS?", g_cur.desc);
+        break;
+    default:
+        snprintf(buf, size, "Leave PotatoDC and return to %s?", exit_target_name());
+    }
+}
+
+static void menu_do(int item);
+
 static void menu_input(uint32_t down)
 {
     int items[MENU_MAX], n = menu_items(items);
+    if (g_confirm >= 0)
+    {
+        int item = g_confirm;
+        if (down & CONT_START)
+        {
+            g_confirm = -1;
+            menu_do(item);
+        }
+        else if (down & CONT_B)
+            g_confirm = -1;
+        return;                             /* nothing else while it asks */
+    }
     if (g_menu_sel >= n)
         g_menu_sel = n - 1;
     if ((down & CONT_DPAD_UP) && g_menu_sel > 0)       g_menu_sel--;
@@ -2182,7 +2241,17 @@ static void menu_input(uint32_t down)
     }
     if (!(down & CONT_A))
         return;
-    switch (items[g_menu_sel])
+    if (menu_needs_confirm(items[g_menu_sel]))
+    {
+        g_confirm = items[g_menu_sel];      /* START: yes, B: no */
+        return;
+    }
+    menu_do(items[g_menu_sel]);
+}
+
+static void menu_do(int item)
+{
+    switch (item)
     {
     case MENU_SOUND:
         g_muted = !g_muted;
@@ -2260,6 +2329,22 @@ static void panel_menu(void)
     char hint[160];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
+    if (g_confirm >= 0)
+    {
+        /* the question in a box ([popup] in THEME.INI); START: yes, B: no */
+        static const help_item ask[] = { { ICON_START, "START", "Confirm" }, { ICON_B, "B", "Cancel" } };
+        const theme_box *p = &g_theme.popup_text;
+        char q[160], lines[6][LINE_BUF];
+        int k, m;
+        confirm_question(g_confirm, q, sizeof q);
+        m = wrap(q, p->cols, lines, p->lines < 6 ? p->lines : 6);
+        g_popup_x = g_theme.popup_x; g_popup_y = g_theme.popup_y;
+        g_popup_w = g_theme.popup_w; g_popup_h = g_theme.popup_h;
+        for (k = 0; k < m; k++)
+            txt_box(p, k, g_theme.text, lines[k]);
+        help_bar(ask, 2);
+        return;
+    }
     for (i = 0; i < n; i++)
     {
         if (i == g_menu_sel)
@@ -2315,6 +2400,18 @@ static void draw_menu_text(void)
     char hint[160], line[LINE_BUF];
     txt_clear();
     txt_line(0, 0xFFFF, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
+    if (g_confirm >= 0)
+    {
+        char lines[4][LINE_BUF];
+        int k, m;
+        confirm_question(g_confirm, hint, sizeof hint);
+        m = wrap(hint, 40, lines, 4);
+        for (k = 0; k < m; k++)
+            txt_line(LIST_ROW + 2 + k, 0xFFFF, lines[k]);
+        txt_line(15, GREY, "START: confirm  B: cancel");
+        txt_upload();
+        return;
+    }
     for (i = 0; i < n; i++)
     {
         snprintf(line, sizeof line, "%c %s", i == g_menu_sel ? '>' : ' ', menu_label(items[i]));

@@ -137,6 +137,11 @@ static void layout_defaults(theme_layout *t)
     t->lcd_off   = 0xFFA4B49C;
     t->bezel     = 0xFF303840;
     t->name      = 0xFFFFE678;
+    t->popup     = 0xE0181818;
+    t->popup_border = 0xFFC8C8C8;
+    t->popup_x = 96; t->popup_y = 168; t->popup_w = 448; t->popup_h = 112;
+    t->popup_text.x = 112; t->popup_text.y = 184; t->popup_text.cols = 26;
+    t->popup_text.lines = 4; t->popup_text.size = 16; t->popup_text.row_h = 20;
     t->title = title;  t->list = list;  t->desc = desc;
     t->info = info;    t->copy = copy;  t->help = help;
     /* [play_description] / [play_info]: each key not given is taken from
@@ -260,6 +265,8 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "bezel")) g_theme.bezel = c;
             else if (!strcmp(k, "name")) g_theme.name = c;
             else if (!strcmp(k, "entry")) g_theme.entry = c;
+            else if (!strcmp(k, "popup")) g_theme.popup = c;
+            else if (!strcmp(k, "popup_border")) g_theme.popup_border = c;
         }
         else if (!strcmp(sect, "title"))       set_box(&g_theme.title, k, n);
         else if (!strcmp(sect, "description")) set_box(&g_theme.desc, k, n);
@@ -280,6 +287,17 @@ static void load_ini(const char *path)
         }
         else if (!strcmp(sect, "copy"))        set_box(&g_theme.copy, k, n);
         else if (!strcmp(sect, "version"))     set_box(&g_theme.version, k, n);
+        else if (!strcmp(sect, "popup"))
+        {
+            /* the box: x, y, width, height; its text: text_x, text_y, cols, lines, size, row_height */
+            if (!strcmp(k, "x")) g_theme.popup_x = n;
+            else if (!strcmp(k, "y")) g_theme.popup_y = n;
+            else if (!strcmp(k, "width")) g_theme.popup_w = n;
+            else if (!strcmp(k, "height")) g_theme.popup_h = n;
+            else if (!strcmp(k, "text_x")) g_theme.popup_text.x = n;
+            else if (!strcmp(k, "text_y")) g_theme.popup_text.y = n;
+            else set_box(&g_theme.popup_text, k, n);
+        }
         else if (!strcmp(sect, "list"))
         {
             if (!strcmp(k, "bar_x")) g_theme.bar_x = n;
