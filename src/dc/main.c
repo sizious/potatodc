@@ -644,7 +644,7 @@ static const vms_file *selected_file(void)
 /*
  * Two layouts:
  *   classic  rows 24 px apart from y=48 (BIOS font, or FONT.PVR at 13 px);
- *   panels   BKGND.PVR + FONT.PVR: the Manifest menu's 16 px grid (40x30),
+ *   panels   MAIN.PVR + FONT.PVR: the Manifest menu's 16 px grid (40x30),
  *            text in its zones: A = path (row 4), B = list (rows 6-15, with a
  *            highlight bar), C = description (rows 19-24, 28 columns),
  *            D = right panel (col 31, rows 19-24), help line on row 28.
@@ -666,7 +666,7 @@ typedef struct
 
 static txt_item   g_items[MAX_ITEMS];
 static int        g_nitems;
-static int        g_panels;          /* theme layout (BKGND + FONT): THEME.INI positions */
+static int        g_panels;          /* theme layout (MAIN + FONT): THEME.INI positions */
 static int        g_bar_y = -1;      /* highlight bar behind the selected row */
 /* Confirmation popup (menu items that lose the running state): its box,
    drawn behind the text when w > 0 (see draw_text_layer) */
@@ -1582,7 +1582,7 @@ static void render_frame(void)
         icon_to_real_vmus(0);
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
-    if (!theme_draw_background(g_copy_screen ? BG_MENU : g_menu == 2 ? BG_CREDITS : g_menu ? BG_MENU
+    if (!theme_draw_background(g_copy_screen ? BG_MENU : g_menu == 2 ? BG_ABOUT : g_menu ? BG_MENU
                                : g_playing ? BG_PLAY : BG_MENU, 1.0f))
         quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
     if (g_playing && !g_copy_screen && !g_menu)
@@ -1718,7 +1718,7 @@ static void draw_play_text(void)
     txt_upload();
 }
 
-/* ---- Theme layout (BKGND + FONT): positions from THEME.INI ------------- */
+/* ---- Theme layout (MAIN + FONT): positions from THEME.INI ------------- */
 
 typedef struct
 {
@@ -2071,7 +2071,7 @@ static void add_credit(const char *s, int cols)
 }
 
 /* The theme puts "PotatoDC Ver. ..." at a fixed place on the About screen
-   ([credits] version_x >= 0), instead of the first line of the credits */
+   ([about] version_x >= 0), instead of the first line of the credits */
 static int credits_version_fixed(void)
 {
     return g_panels && g_theme.credits_ver_x >= 0;
@@ -2442,7 +2442,7 @@ static void panel_credits(void)
         if (g_credits_top + rows < g_ncredits)
             icon_at(ICON_DOWN, g_theme.credits_arrows_x, g_theme.credits_arrow_down_y, 32);
     }
-    if (credits_version_fixed())            /* [credits] version_x / version_y */
+    if (credits_version_fixed())            /* [about] version_x / version_y */
     {
         snprintf(ver, sizeof ver, "PotatoDC %s", potato_version());
         txt_argb(g_theme.credits_ver_x, g_theme.credits_ver_y, g_theme.credits_ver_size, g_theme.highlight, ver);
@@ -2613,7 +2613,7 @@ static int start_bios(void)
 }
 
 /*
- * Theme layout when the theme has both BKGND and FONT, classic otherwise.
+ * Theme layout when the theme has both MAIN and FONT, classic otherwise.
  * The VMU screen keeps its 3:2 ratio (one scale for both directions); as a
  * fail-safe it is shrunk if it would not fit the 640x480 screen, and moved
  * back on screen.

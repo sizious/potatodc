@@ -6,10 +6,10 @@
 /*
  * A theme is a folder (built into the romdisk as /rd/THEME, or a THEME
  * folder on the SD card, disc or PC in normal mode) holding:
- *   BKGND.PVR   background          FONT.PVR    bitmap font atlas
+ *   MAIN.PVR    background          FONT.PVR    bitmap font atlas
  *   MENU.PVR    background of the list, menu, credits and copy screens
- *               (optional: BKGND is then only the play screen's)
- *   CREDITS.PVR background of the credits screen (optional: MENU, or BKGND)
+ *               (optional: MAIN is then only the play screen's)
+ *   ABOUT.PVR   background of the About screen (optional: MENU, or MAIN)
  *   BTN_*.PVR   button icons        THEME.INI   layout and colours
  *   SPLASH.PVR  splash screen (normal mode)
  *   CREDITS.TXT lines added to the credits screen
@@ -83,9 +83,9 @@ const uint8_t *theme_vmu_icon(void);
 const char *theme_credits(void);
 
 /* Full-screen background / splash image in the opaque list; 0 if there is none.
-   BG_PLAY: BKGND; BG_MENU (list, menu, copy): MENU, or BKGND; BG_CREDITS:
-   CREDITS, or as BG_MENU. */
-enum { BG_MENU, BG_PLAY, BG_CREDITS };
+   BG_PLAY: MAIN; BG_MENU (list, menu, copy): MENU, or MAIN; BG_ABOUT:
+   ABOUT, or as BG_MENU. */
+enum { BG_MENU, BG_PLAY, BG_ABOUT };
 int  theme_draw_background(int screen, float z);
 int  theme_draw_splash(float z);
 

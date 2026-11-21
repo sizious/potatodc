@@ -2,7 +2,7 @@
 """
 png2pvr.py - PNG <-> Sega PVR textures for PotatoDC themes (no PIL needed).
 
-  png2pvr.py bg   in.png  BKGND.PVR   background, RGB565
+  png2pvr.py bg   in.png  MAIN.PVR    background, RGB565
                                       640x480 -> 1024x512 rectangle, drawn 1:1
                                       square power of two -> twiddled, stretched
   png2pvr.py font in.png  FONT.PVR    font atlas, 512x512, twiddled ARGB4444

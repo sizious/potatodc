@@ -54,7 +54,7 @@ make test                                   # PC test tools (build/test/), runs 
 make clean
 ```
 
-Other options: `THEME=dir` (or `THEME=` for none), `BKGND=` / `FONT=`,
+Other options: `THEME=dir` (or `THEME=` for none), `MAIN=` / `FONT=`,
 `BIOS=dump.bin`, `IDE=1`; see the top of the `Makefile`. Run `make clean`
 after changing `VMS`, `GINBOOT`, `BIOS` or the test defines. Test options:
 `AUTOOPEN=1` (normal mode: opens `/cd` and starts the first file),
@@ -137,10 +137,12 @@ wrapped in the description panel.
 `src/dc/theme.c` loads `/rd/THEME` (built in), then, in normal mode, a
 `THEME` folder on `/pc`, `/cd` and `/sd`, in that order: each file found
 replaces the one loaded before (so SD wins), and a `THEME.INI` replaces the
-layout (over the defaults). For each image it takes `NAME.PVR`, else
-`NAME.PNG` (else `name.png`). PNGs are decoded with libpng's simplified API
-(`png_image_*`, RGBA) and converted like `tools/png2pvr.py` does: `BKGND` /
-`MENU` / `CREDITS` / `SPLASH` 640x480 into a 1024x512 RGB565 texture drawn 1:1, or any power-of-two
+layout (over the defaults). Images are looked for in the folder, then in
+its `img` folder; for each it takes `NAME.PVR`, else `NAME.PNG` (else
+`name.png`), and frees the picture it replaces before loading it (video
+memory has no room for a second set of 640x480 backgrounds). PNGs are decoded with libpng's simplified API
+(`png_image_*`, RGBA) and converted like `tools/png2pvr.py` does: `MAIN` (or Manifest's `BKGND`) /
+`MENU` / `ABOUT` / `SPLASH` 640x480 into a 1024x512 RGB565 texture drawn 1:1, or any power-of-two
 size stretched; `FONT` 512x512 and icons (power-of-two sizes) as ARGB4444. All
 are uploaded non-twiddled. Other sizes are skipped with a message on the serial
 console.

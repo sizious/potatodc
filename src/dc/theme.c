@@ -3,8 +3,8 @@
  *
  * Both are Sega PVR files, as made by DOSPVR for the Manifest menu:
  *
- *   BKGND.PVR  any size/format the PVR takes (Manifest: 512x512 twiddled
- *              RGB565), stretched over the whole 640x480 screen;
+ *   MAIN.PVR   any size/format the PVR takes (Manifest's BKGND.PVR, 512x512
+ *              twiddled RGB565, is taken too), stretched over the 640x480 screen;
  *   FONT.PVR   512x512 twiddled ARGB4444 atlas, Manifest layout: 24x24 cells,
  *              21 per row, codes 32..255 (cell = code - 32), each glyph 16x16
  *              plus a baked 2 px black shadow, white on transparent so the
@@ -12,7 +12,7 @@
  *
  * plus button icons (BTN_*.PVR, 32x32) and THEME.INI (layout, colours).
  * They are read from the romdisk folder /rd/THEME (and in normal mode a
- * THEME folder on SD, disc or PC); without them PotatoDC keeps its flat
+ * THEME folder on SD, disc or PC), and the img folder in it; without them PotatoDC keeps its flat
  * background and the BIOS font. See themes/README.md.
  */
 #include <kos.h>
@@ -32,7 +32,7 @@ typedef struct
     int       fmt;      /* PVR_TXRFMT_* */
 } pvr_image;
 
-static pvr_image g_bg, g_menu_bg, g_credits_bg, g_font, g_splash;
+static pvr_image g_bg, g_menu_bg, g_about_bg, g_font, g_splash;
 static char     *g_credits;         /* CREDITS.TXT of the theme, or NULL */
 static int draw_fullscreen(const pvr_image *im, float z);
 
@@ -273,7 +273,7 @@ static void load_ini(const char *path)
         else if (!strcmp(sect, "info"))        set_box(&g_theme.info, k, n);
         else if (!strcmp(sect, "play_description")) set_box(&g_theme.play_desc, k, n);
         else if (!strcmp(sect, "play_info"))   set_box(&g_theme.play_info, k, n);
-        else if (!strcmp(sect, "credits"))
+        else if (!strcmp(sect, "about"))
         {
             if (!strcmp(k, "arrows_x")) g_theme.credits_arrows_x = n;
             else if (!strcmp(k, "arrow_up_y")) g_theme.credits_arrow_up_y = n;
@@ -367,7 +367,7 @@ static int pow2(int v)
 
 /*
  * Load a .PNG (libpng) into video memory, with the rules of tools/png2pvr.py:
- * a background (BKGND, SPLASH) is 640x480, kept in a 1024x512 RGB565 texture
+ * a background (MAIN, MENU, ABOUT, SPLASH) is 640x480, kept in a 1024x512 RGB565 texture
  * and drawn 1:1, or any power-of-two size, stretched; the font is 512x512 and
  * icons a power-of-two size, ARGB4444 (their transparency is kept).
  */
@@ -424,7 +424,10 @@ static int load_png(const char *path, pvr_image *img, int kind)
     if (img->tex)
         pvr_txr_load(tex, img->tex, (size_t)tw * th * 2);
     free(tex);
-    printf("theme: %s %dx%d (PNG)\n", path, w, h);
+    if (img->tex)
+        printf("theme: %s %dx%d (PNG)\n", path, w, h);
+    else
+        printf("theme: %s: no room left in video memory\n", path);
     return img->tex ? 0 : -1;
 }
 
@@ -433,27 +436,35 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
 {
     char path[64], lower[16];
     pvr_image img;
-    int i, ok;
+    FILE *f;
+    int i, pvr = 1;
+    /* the file there, if any: NAME.PVR, NAME.PNG, name.png */
     snprintf(path, sizeof path, "%s/%s.PVR", dir, name);
-    ok = load_pvr(path, &img) == 0;
-    if (!ok)
+    f = fopen(path, "rb");
+    if (!f)
     {
+        pvr = 0;
         snprintf(path, sizeof path, "%s/%s.PNG", dir, name);
-        ok = load_png(path, &img, kind) == 0;
+        f = fopen(path, "rb");
     }
-    if (!ok)
+    if (!f)
     {
         for (i = 0; name[i] && i < (int)sizeof lower - 1; i++)
             lower[i] = (char)tolower((unsigned char)name[i]);
         lower[i] = 0;
         snprintf(path, sizeof path, "%s/%s.png", dir, lower);
-        ok = load_png(path, &img, kind) == 0;
+        f = fopen(path, "rb");
     }
-    if (ok)
-    {
-        if (dst->tex) pvr_mem_free(dst->tex);
+    if (!f)
+        return;
+    fclose(f);
+    /* free the one it replaces first: video memory has no room for two
+       640x480 backgrounds more than the theme's own */
+    if (dst->tex)
+        pvr_mem_free(dst->tex);
+    memset(dst, 0, sizeof *dst);
+    if ((pvr ? load_pvr(path, &img) : load_png(path, &img, kind)) == 0)
         *dst = img;
-    }
 }
 
 /* Load what a theme folder has; a file found replaces the one loaded before
@@ -462,7 +473,8 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
 static uint8_t g_vmu_icon[192];    /* 48x32, 1 bit per pixel, VMU LCD layout */
 static int     g_has_vmu_icon;
 
-static void load_dir(const char *dir)
+/* The pictures of a theme folder (the folder itself, then its img folder) */
+static void load_images(const char *dir)
 {
     char path[64];
     int i;
@@ -480,13 +492,29 @@ static void load_dir(const char *dir)
         }
         fclose(f);
     }
-    replace(&g_bg, dir, "BKGND", KIND_BG);
+    replace(&g_bg, dir, "BKGND", KIND_BG);      /* Manifest's name for MAIN */
+    replace(&g_bg, dir, "MAIN", KIND_BG);
     replace(&g_menu_bg, dir, "MENU", KIND_BG);
-    replace(&g_credits_bg, dir, "CREDITS", KIND_BG);
+    replace(&g_about_bg, dir, "ABOUT", KIND_BG);
     replace(&g_splash, dir, "SPLASH", KIND_BG);
     replace(&g_font, dir, "FONT", KIND_FONT);
     for (i = 0; i < ICON_COUNT; i++)
         replace(&g_icons[i], dir, g_icon_names[i], KIND_ICON);
+}
+
+static void load_dir(const char *dir)
+{
+    char path[64];
+    FILE *f;
+    DIR *d;
+    load_images(dir);
+    snprintf(path, sizeof path, "%s/img", dir);
+    d = opendir(path);
+    if (d)
+    {
+        closedir(d);
+        load_images(path);
+    }
     snprintf(path, sizeof path, "%s/CREDITS.TXT", dir);
     f = fopen(path, "rb");
     if (f)
@@ -548,8 +576,8 @@ void theme_load_external(void)
 
 int theme_draw_background(int screen, float z)
 {
-    if (screen == BG_CREDITS && g_credits_bg.tex)
-        return draw_fullscreen(&g_credits_bg, z);
+    if (screen == BG_ABOUT && g_about_bg.tex)
+        return draw_fullscreen(&g_about_bg, z);
     if (screen != BG_PLAY && g_menu_bg.tex)
         return draw_fullscreen(&g_menu_bg, z);
     return draw_fullscreen(g_bg.tex ? &g_bg : &g_menu_bg, z);

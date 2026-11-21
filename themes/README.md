@@ -4,8 +4,13 @@ A theme is a folder in this directory. By default, `make` builds with `themes/de
 `make THEME=themes/mytheme` selects another theme, and `THEME=` builds without a theme (plain look).
 Inside PotatoDC, this folder is mounted as `/rd/THEME`.
 
+Layout of a theme folder (as `themes/default`): `theme.ini` (and `credits.txt`) at the
+top, the images in `img/`, and their sources (PSD files and so on) in `src/`, which the
+build does not read. Images can also sit directly next to `theme.ini`.
+
 **Without rebuilding**: In normal mode, a `THEME` folder at the root of the
-SD card, optical disc, or PC host (dcload) containing matching files overrides the
+SD card, optical disc, or PC host (dcload) containing matching files (images directly
+in it or in its `img` folder, so a copy of a theme folder works as is) overrides the
 built-in theme on a file-by-file basis: each detected file replaces the built-in asset,
 while omitted files retain their default values. Theme locations are searched in the order:
 PC, disc, and SD card (so files on the SD card take highest priority).
@@ -19,24 +24,25 @@ unsupported size is skipped with an explanation printed to the serial console. A
 
 All files are optional. Each image can be a `.png` (converted at build time, or decoded
 at startup from an external `THEME` folder) or a `.PVR` (copied directly; PVR files created
-for Manifest with DOSPVR are fully compatible). Filenames are case-insensitive (`bkgnd.png` works).
+for Manifest with DOSPVR are fully compatible; Manifest's `BKGND` is taken as `MAIN`).
+Filenames are case-insensitive (`main.png` works).
 
 | File | Size | What |
 |---|---|---|
 | `THEME.INI` | | layout and colours (below) |
-| `BKGND` | 640x480 (1:1) or a 256/512/1024 square (stretched) | Main background; if `MENU` is provided, this is used only for the gameplay screen |
-| `MENU` | Same as `BKGND` | Background for the file browser, START menu, and copy screen (as well as credits if `CREDITS` is omitted); if missing, `BKGND` is used for all screens |
-| `CREDITS` | Same as `BKGND` | Background for the credits screen; if missing, falls back to `MENU` (or `BKGND`) |
+| `MAIN` | 640x480 (1:1) or a 256/512/1024 square (stretched) | Main background; if `MENU` is provided, this is used only for the gameplay screen |
+| `MENU` | Same as `MAIN` | Background for the file browser, START menu, and copy screen (as well as About if `ABOUT` is omitted); if missing, `MAIN` is used for all screens |
+| `ABOUT` | Same as `MAIN` | Background for the About screen; if missing, falls back to `MENU` (or `MAIN`) |
 | `FONT` | 512x512 | Bitmap font atlas (see below) |
-| `SPLASH` | Same as `BKGND` | Splash screen (normal mode only): fades in and out on startup (pressing any button skips it). If omitted, the title is rendered using the theme font |
+| `SPLASH` | Same as `MAIN` | Splash screen (normal mode only): fades in and out on startup (pressing any button skips it). If omitted, the title is rendered using the theme font |
 | `BTN_A`, `BTN_B`, `BTN_X`, `BTN_Y`, `BTN_STR`, `BTN_DPUD`, `BTN_DPLR` | 32x32 | Help bar button icons (START, D-pad up/down, D-pad left/right) |
 | `BTN_L`, `BTN_R` | 32x32 | Trigger icons (currently unused as analog triggers are unassigned) |
 | `CURSOR` | 32x32 | Rendered to the left of the selected item when `[list] cursor_x` is configured |
 | `ARROW_UP`, `ARROW_DN` | 32x32 | Rendered when the file list or credits text can be scrolled |
 | `VMUICON.bmp` | 48x32 | Picture shown on the real VMUs (A1-D1) while no program runs (splash, file list, menu, About); dark pixels are on. Converted at build time by `tools/bmp2vmu.py` to `VMUICON.BIN` (an external `THEME` folder needs the `.BIN`: `python tools/bmp2vmu.py VMUICON.bmp VMUICON.BIN`). Uncompressed BMP, 1, 4, 8, 24 or 32 bits. If omitted, the VMUs stay blank |
-| `CREDITS.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[credits]` width, preserving empty lines (e.g. theme name and author details) |
+| `CREDITS.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[about]` width, preserving empty lines (e.g. theme name and author details) |
 
-When both a background (`BKGND` or `MENU`) **and** `FONT` are present, PotatoDC enables
+When both a background (`MAIN` or `MENU`) **and** `FONT` are present, PotatoDC enables
 the custom theme layout; otherwise, it falls back to its built-in plain layout. Any missing
 button icon is substituted with text labels (e.g. "A:"). PNG requirements:
 RGB or RGBA format (with transparency for fonts and icons, preserved as
@@ -50,7 +56,7 @@ the style of Manifest's buttons using glyphs from the specified font.
 Configuration uses standard `[section]` headers followed by `key = value` pairs; `;` indicates a comment.
 Coordinates are in pixels on a 640x480 canvas; colors are defined as `#RRGGBB` or `#AARRGGBB`.
 Omitted keys fall back to defaults based on the Manifest layout (`dreamagain/THEME.INI` defines most keys,
-while `default/THEME.INI` specifies `MENU`, `CREDITS`, and distinct screen sections).
+while `default/THEME.INI` specifies `MENU`, `ABOUT`, and distinct screen sections).
 
 | Section | Keys |
 |---|---|
@@ -64,8 +70,8 @@ while `default/THEME.INI` specifies `MENU`, `CREDITS`, and distinct screen secti
 | `[copy]` | Copy confirmation dialog text: `x`, `y`, `cols`, `lines`, `size`, `row_height` (header line defaults to `font_size`) |
 | `[description]` | Lower-left text panel (program description, filename, menu tips): `x`, `y`, `cols`, `lines` (0 hides), `size`, `row_height` |
 | `[info]` | Lower-right text panel (sound setting, exit destination): `x`, `y`, `cols`, `lines` (0 hides; values >= 5 display exit destination), `size`, `row_height` |
-| `[play_description]`, `[play_info]` | Matching description and info panels during gameplay (save state, BIOS version, filename, audio): identical options, inheriting missing values from `[description]` and `[info]`. Set `lines = 0` to hide when `BKGND` lacks dedicated panels |
-| `[credits]` | Credits viewer: `x`, `y`, `cols`, `rows`, `size`, `row_height`, `arrows_x`, `arrow_up_y`, `arrow_down_y` (inherits missing values from `[list]`), `title` and `help` (0 hides title or help bar; B or START still exits), `version_x`, `version_y`, `version_size` ("PotatoDC Ver. YYYYMMDD" at a fixed place, in `highlight`; without `version_x` it is the first line of the scrolling text) |
+| `[play_description]`, `[play_info]` | Matching description and info panels during gameplay (save state, BIOS version, filename, audio): identical options, inheriting missing values from `[description]` and `[info]`. Set `lines = 0` to hide when `MAIN` lacks dedicated panels |
+| `[about]` | About screen (credits): `x`, `y`, `cols`, `rows`, `size`, `row_height`, `arrows_x`, `arrow_up_y`, `arrow_down_y` (inherits missing values from `[list]`), `title` and `help` (0 hides title or help bar; B or START still exits), `version_x`, `version_y`, `version_size` ("PotatoDC Ver. YYYYMMDD" at a fixed place, in `highlight`; without `version_x` it is the first line of the scrolling text) |
 | `[version]` | "Ver. YYYYMMDD" on the splash screen, in the `text` colour: `x`, `y`, `size`, `lines` (0 hides it). Default: bottom left (16, 456), size 12 |
 | `[popup]` | confirmation box (Reset, Stop, Exit, Run BIOS over a program; START confirms, B cancels): `x`, `y`, `width`, `height`; its question: `text_x`, `text_y`, `cols`, `lines`, `size`, `row_height`. Default: 96, 168, 448x112, text at 112, 184, 26 columns |
 | `[help]` | Dynamic help bar: `x`, `y` (icon top position), `icon` (icon dimension), `size` (text label size), `gap` (spacing between button hints) |

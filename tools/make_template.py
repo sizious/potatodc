@@ -4,7 +4,7 @@ make_template.py [OUT.png] - draw the PotatoDC theme template (640x480).
 
 Boxes = suggested panels; light bands = where text is drawn (16 px rows of
 the panel layout, glyphs 16x16 + 2 px shadow); dashed = the VMU screen while
-a program plays, and the copy progress bar. Draw your BKGND over it.
+a program plays, and the copy progress bar. Draw your MAIN (and MENU, ABOUT) over it.
 The coordinates are the dreamagain theme defaults (src/dc/theme.c, themes/dreamagain/THEME.INI).
 """
 import os, sys
