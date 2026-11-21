@@ -36,7 +36,8 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
    an **SD card** if your Dreamcast has an SD card adapter.
 3. Burn the image or launch it with your preferred loader (GDEMU, MODE, etc.).
 4. After the splash screen, select a storage device (`/cd` for the disc, `/sd` for the
-   SD card), open folders with A, and launch a program with A.
+   SD card), open folders with A, and launch a program with A. A device that has a
+   `ROMS` folder opens straight into it (B goes back up).
 
 ## Controls
 
@@ -69,7 +70,7 @@ L and R are not used during gameplay.
 | Resume | Goes back to the program (while playing; same as B) |
 | Sound | Toggles VMU sound on or off (A or Left/Right) |
 | VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
-| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected `VMU_BIOS.BIN` dump ("Sega /cd", "Sega /cd/BIOS", etc.; shown by its version, e.g. "BIOS: v1.005 (1999/10/26) [315-6208-05]"); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
+| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected dump (shown by its version, e.g. "BIOS: v1.005 (1999/10/26) [315-6208-05]"); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
 | Run BIOS | Also Y in the file list. Starts the Sega BIOS on an empty VMU, like a real VMU with a new battery: set the date, then use its menus with MODE. With a `.VMU` image selected in the list (or playing), that image is the VMU's contents instead, so its files show in the BIOS and its game starts from Game mode. Games started from the BIOS return to it. Only when a Sega BIOS is selected, not on single-program discs; nothing is saved |
 | Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
 | Reset | Restarts the currently running program (progress is saved first) |
@@ -116,11 +117,12 @@ copy it, or delete it in the Dreamcast's memory card manager like any normal sav
 
 PotatoDC does not require Sega's official BIOS: it includes a custom replacement that behaves
 identically across all tested programs. If you have a 64 KB dump of an official VMU BIOS,
-rename it to `VMU_BIOS.BIN` and place it at the root of the disc or SD card,
-or inside a `BIOS` folder there, or embed it at build time with `make BIOS=dump.bin`
-(single-program discs only use an embedded BIOS). Multiple dumps can be placed there (e.g. a US
-BIOS at the root and a Japanese one in `BIOS`): the first one found is used by default,
-and **BIOS** in the START menu switches between them and the built-in one.
+place it at the root of the disc or SD card as `VMU_BIOS.BIN`, or under any name
+ending in `.bin` in a `BIOS` folder there, or embed it at build time with `make BIOS=dump.bin`
+(single-program discs only use an embedded BIOS). Several dumps can be there (e.g. a US
+and a Japanese one in `BIOS`): files that are not VMU BIOS dumps, and copies of one already
+found, are skipped. The first one found is used by default, and **BIOS** in the START menu
+switches between them (shown by version) and the built-in one.
 No BIOS is included with PotatoDC.
 
 ## Using your own theme without rebuilding

@@ -140,7 +140,7 @@ static uint8_t   *g_vms_data;
 #define BIOS_NAME   "VMU_BIOS.BIN"
 #define BIOS_SIZE   0x10000
 #define BIOS_MAX    10
-static struct { uint8_t *data; char from[16]; char ver[40]; } g_bioses[BIOS_MAX];
+static struct { uint8_t *data; char from[64]; char ver[40]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
 static int        g_bios_run;        /* the one the program runs with */
@@ -148,6 +148,13 @@ static int        g_bios_run;        /* the one the program runs with */
 /* "BIOS: Sega /cd", "BIOS: built-in/HLE" */
 /* "BIOS: v1.005 (1999/10/26) [315-6208-05]" (its own version string),
    "BIOS: Sega /cd" when it has none, or "BIOS: Built-in/HLE" */
+/* A kept BIOS's file name ("vmu_bios.bin"), without its folder */
+static const char *bios_file(int k)
+{
+    const char *s = strrchr(g_bioses[k].from, '/');
+    return s ? s + 1 : g_bioses[k].from;
+}
+
 static const char *bios_name(int sel)
 {
     static char s[56];
@@ -156,7 +163,7 @@ static const char *bios_name(int sel)
     if (g_bioses[sel - 1].ver[0])
         snprintf(s, sizeof s, "BIOS: %s", g_bioses[sel - 1].ver);
     else
-        snprintf(s, sizeof s, "BIOS: Sega %s", g_bioses[sel - 1].from);
+        snprintf(s, sizeof s, "BIOS: %s", bios_file(sel - 1));
     return s;
 }
 
@@ -344,36 +351,66 @@ static void bios_version(const uint8_t *rom, char *out, size_t size)
         }
 }
 
+/* Keep path if it is a VMU BIOS dump (64 KB, firmware table there) not
+   already kept; quiet = no message for a file that is not one */
+static void add_bios(const char *path, int quiet)
+{
+    uint8_t *data;
+    long size = load_file(path, &data);
+    int k;
+    if (size < 0 || g_nbios >= BIOS_MAX)
+    {
+        free(size < 0 ? NULL : data);
+        return;
+    }
+    if (size != BIOS_SIZE || data[0x100] == 0xFF || data[0x1F0] == 0xFF)
+    {
+        if (!quiet)
+            printf("bios: %s ignored (%ld bytes, not a VMU BIOS)\n", path, size);
+        free(data);
+        return;
+    }
+    for (k = 0; k < g_nbios; k++)
+        if (!memcmp(g_bioses[k].data, data, BIOS_SIZE))
+        {
+            printf("bios: %s is the same as %s\n", path, g_bioses[k].from);
+            free(data);
+            return;
+        }
+    g_bioses[g_nbios].data = data;
+    snprintf(g_bioses[g_nbios].from, sizeof g_bioses[g_nbios].from, "%s", path);
+    bios_version(data, g_bioses[g_nbios].ver, sizeof g_bioses[g_nbios].ver);
+    printf("bios: %s %s\n", path, g_bioses[g_nbios].ver);
+    if (++g_nbios == 1)
+        g_bios_sel = 1;                     /* the first one found (romdisk first) */
+}
+
 static void load_bios(int all_devices)
 {
     static const char *devs[] = { "/rd", "/cd", "/sd", "/ide", "/pc" };
-    static const char *subs[] = { "", "/BIOS" };    /* the root, then a BIOS folder */
-    int i, n = all_devices ? (int)(sizeof devs / sizeof devs[0]) * 2 : 2;
+    int i, n = all_devices ? (int)(sizeof devs / sizeof devs[0]) : 1;
 
     for (i = 0; i < n && g_nbios < BIOS_MAX; i++)
     {
-        char path[40], dir[16];
-        uint8_t *data;
-        long size;
-        if (!strcmp(devs[i / 2], "/pc") && !storage_has_dcload())
+        char path[300], dir[32];
+        DIR *d;
+        struct dirent *de;
+        if (!strcmp(devs[i], "/pc") && !storage_has_dcload())
             continue;
-        snprintf(dir, sizeof dir, "%s%s", devs[i / 2], subs[i % 2]);
-        snprintf(path, sizeof path, "%s/%s", dir, BIOS_NAME);
-        size = load_file(path, &data);
-        if (size < 0)
+        /* VMU_BIOS.BIN at the root, then every .BIN of a BIOS folder */
+        snprintf(path, sizeof path, "%s/%s", devs[i], BIOS_NAME);
+        add_bios(path, 0);
+        snprintf(dir, sizeof dir, "%s/BIOS", devs[i]);
+        d = opendir(dir);
+        if (!d)
             continue;
-        if (size != BIOS_SIZE || data[0x100] == 0xFF || data[0x1F0] == 0xFF)
-        {
-            printf("bios: %s ignored (%ld bytes, not a VMU BIOS)\n", path, size);
-            free(data);
-            continue;
-        }
-        g_bioses[g_nbios].data = data;
-        snprintf(g_bioses[g_nbios].from, sizeof g_bioses[g_nbios].from, "%s", dir);
-        bios_version(data, g_bioses[g_nbios].ver, sizeof g_bioses[g_nbios].ver);
-        printf("bios: %s\n", path);
-        if (++g_nbios == 1)
-            g_bios_sel = 1;                 /* the first one found (romdisk first) */
+        while ((de = readdir(d)) != NULL && g_nbios < BIOS_MAX)
+            if (ends_with(de->d_name, ".bin"))
+            {
+                snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+                add_bios(path, 1);
+            }
+        closedir(d);
     }
     if (!g_nbios)
         printf("bios: none found, using the built-in stand-ins\n");
@@ -533,6 +570,36 @@ static void go_up(void)
 }
 
 /* A on an entry: open a directory, or fill g_cur for a .VMS (returns 1). */
+/* A device just opened (g_cwd = "/cd"): go on into its ROMS folder (any
+   case) when it has one, so the programs show at once; B goes back up. */
+static void enter_roms_folder(void)
+{
+    DIR *d = opendir(g_cwd);
+    struct dirent *de;
+    char name[64] = "";
+    if (!d)
+        return;
+    while ((de = readdir(d)) != NULL)
+        if (!strcasecmp(de->d_name, "roms"))
+        {
+            snprintf(name, sizeof name, "%s", de->d_name);
+            break;
+        }
+    closedir(d);
+    if (name[0] && strlen(g_cwd) + strlen(name) + 2 < sizeof g_cwd)
+    {
+        char dev[256];
+        DIR *r;
+        snprintf(dev, sizeof dev, "%s", g_cwd);
+        strcat(strcat(g_cwd, "/"), name);
+        r = opendir(g_cwd);                 /* a folder, not a file named ROMS */
+        if (r)
+            closedir(r);
+        else
+            snprintf(g_cwd, sizeof g_cwd, "%s", dev);
+    }
+}
+
 static int open_entry(int idx)
 {
     dir_entry *e = &g_ent[idx];
@@ -549,6 +616,8 @@ static int open_entry(int idx)
             snprintf(g_cwd, sizeof g_cwd, "%s", e->name);
         else if (strlen(g_cwd) + strlen(e->name) + 2 < sizeof g_cwd)
             strcat(strcat(g_cwd, "/"), e->name);
+        if (!old[0])
+            enter_roms_folder();            /* /cd -> /cd/roms when there is one */
         if (read_dir() < 0)
         {
             strcpy(g_cwd, old);
@@ -2382,7 +2451,7 @@ static int start_bios(void)
     if (image)
         snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %s", name ? name + 1 : g_bios_image);
     else
-        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS (Sega %s)", g_bioses[g_bios_run - 1].from);
+        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %s", bios_file(g_bios_run - 1));
     memset(g_level, 0, sizeof g_level);
     memset(g_sent_ok, 0, sizeof g_sent_ok);
     g_bios_mode = 1;

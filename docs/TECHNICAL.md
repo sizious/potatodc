@@ -192,8 +192,9 @@ fixed: FM_PRD_EX from a 256-byte boundary copied 256 bytes and overwrote RAM
 `$00-$7F` (PocketGTAmerica stayed on a blank screen).
 
 **Official BIOS.** `make BIOS=path/to/dump.bin` stores it in the romdisk as
-`VMU_BIOS.BIN`. Normal mode also looks for `VMU_BIOS.BIN` on `/cd`, `/sd`,
-`/ide` and `/pc`, in that order, each at the root then in a `BIOS` folder;
+`VMU_BIOS.BIN`. Normal mode also looks on `/cd`, `/sd`, `/ide` and `/pc`, in
+that order, for `VMU_BIOS.BIN` at the root, then every `*.bin` of a `BIOS`
+folder (`add_bios()`: not a dump, or the same bytes as one kept, is skipped);
 standalone mode only uses the romdisk, so a Ginsu disc is never read. A file
 is accepted if it is 64 KB and its firmware table (`$0100`, `$01F0`) is not
 empty. Every one accepted is kept (up to 10, 64 KB each); the first is the
