@@ -39,7 +39,7 @@ Filenames are case-insensitive (`main.png` works).
 | `CURSOR` | 32x32 | Rendered to the left of the selected item when `[list] cursor_x` is configured |
 | `ARROW_UP`, `ARROW_DN` | 32x32 | Rendered when the file list or credits text can be scrolled |
 | `VMUICON.bmp` | 48x32 | Picture shown on the real VMUs (A1-D1) while no program runs (splash, file list, menu, About); dark pixels are on. Converted at build time by `tools/bmp2vmu.py` to `VMUICON.BIN` (an external `THEME` folder needs the `.BIN`: `python tools/bmp2vmu.py VMUICON.bmp VMUICON.BIN`). Uncompressed BMP, 1, 4, 8, 24 or 32 bits. If omitted, the VMUs stay blank |
-| `ABOUT.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[about]` width, preserving empty lines (e.g. theme name and author details) |
+| `ABOUT.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[about]` width, preserving empty lines (e.g. theme name and author details; see `default/about.txt`) |
 
 When both a background (`MAIN` or `MENU`) **and** `FONT` are present, PotatoDC enables
 the custom theme layout; otherwise, it falls back to its built-in plain layout. Any missing
