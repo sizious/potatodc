@@ -140,18 +140,23 @@ static uint8_t   *g_vms_data;
 #define BIOS_NAME   "VMU_BIOS.BIN"
 #define BIOS_SIZE   0x10000
 #define BIOS_MAX    10
-static struct { uint8_t *data; char from[16]; char ver[24]; } g_bioses[BIOS_MAX];
+static struct { uint8_t *data; char from[16]; char ver[40]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
 static int        g_bios_run;        /* the one the program runs with */
 
 /* "BIOS: Sega /cd", "BIOS: built-in/HLE" */
+/* "BIOS: v1.005 (1999/10/26) [315-6208-05]" (its own version string),
+   "BIOS: Sega /cd" when it has none, or "BIOS: Built-in/HLE" */
 static const char *bios_name(int sel)
 {
-    static char s[32];
+    static char s[56];
     if (sel < 1 || sel > g_nbios)
         return "BIOS: Built-in/HLE";
-    snprintf(s, sizeof s, "BIOS: Sega %s", g_bioses[sel - 1].from);
+    if (g_bioses[sel - 1].ver[0])
+        snprintf(s, sizeof s, "BIOS: %s", g_bioses[sel - 1].ver);
+    else
+        snprintf(s, sizeof s, "BIOS: Sega %s", g_bioses[sel - 1].from);
     return s;
 }
 
@@ -314,8 +319,9 @@ static void make_file(vms_file *vf, const char *dir, const char *name)
  * empty) is kept; the menu picks one of them or the built-in stand-ins
  * (core/vmu_hle.c). The first one found is used by default.
  */
-/* "v1.005 (1999/10/26)" from the BIOS's own "Version 1.005,1999/10/26,..."
-   string (US and Japanese dumps have it), or "" */
+/* "v1.005 (1999/10/26) [315-6208-05]" from the BIOS's own
+   "Version 1.005,1999/10/26,315-6208-05,..." string (US and Japanese dumps
+   have it), or "" */
 static void bios_version(const uint8_t *rom, char *out, size_t size)
 {
     long i;
@@ -323,10 +329,14 @@ static void bios_version(const uint8_t *rom, char *out, size_t size)
     for (i = 0; i + 8 < BIOS_SIZE; i++)
         if (!memcmp(rom + i, "Version ", 8))
         {
-            const char *v = (const char *)rom + i + 8, *c1, *c2;
+            const char *v = (const char *)rom + i + 8, *c1, *c2, *c3;
             c1 = memchr(v, ',', 16);
             c2 = c1 ? memchr(c1 + 1, ',', 16) : NULL;
-            if (c1 && c2)
+            c3 = c2 ? memchr(c2 + 1, ',', 16) : NULL;
+            if (c1 && c2 && c3)
+                snprintf(out, size, "v%.*s (%.*s) [%.*s]", (int)(c1 - v), v,
+                         (int)(c2 - c1 - 1), c1 + 1, (int)(c3 - c2 - 1), c2 + 1);
+            else if (c1 && c2)
                 snprintf(out, size, "v%.*s (%.*s)", (int)(c1 - v), v, (int)(c2 - c1 - 1), c1 + 1);
             else if (c1)
                 snprintf(out, size, "v%.*s", (int)(c1 - v), v);
@@ -1922,18 +1932,8 @@ static void menu_hint(int item, char *buf, size_t size)
         if (!g_nbios)
             snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS. None found.");
         else
-        {
-            char found[120] = "";
-            int k;
-            for (k = 0; k < g_nbios; k++)
-            {
-                size_t l = strlen(found);
-                snprintf(found + l, sizeof found - l, "%s%s%s%s", k ? ", " : "", g_bioses[k].from,
-                         g_bioses[k].ver[0] ? " " : "", g_bioses[k].ver);
-            }
-            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS. Found: %s.%s",
-                     found, g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
-        }
+            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS.%s",
+                     g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
         break;
     case MENU_COPY:
         snprintf(buf, size, "Copy \001%s\001 to a real VMU%s.", menu_copy_target()->desc,
@@ -2187,7 +2187,14 @@ static void panel_menu(void)
     {
         if (i == g_menu_sel)
             g_bar_y = l->y + i * l->row_h;
-        txt_box(l, i, i == g_menu_sel ? g_theme.highlight : g_theme.text, menu_label(items[i]));
+        if (i == g_menu_sel && (int)strlen(menu_label(items[i])) > l->cols)   /* scrolls */
+        {
+            char win[LINE_BUF];
+            snprintf(win, sizeof win, "%.*s", l->cols < 51 ? l->cols : 51, menu_label(items[i]) + g_scroll_off);
+            txt_box(l, i, g_theme.highlight, win);
+        }
+        else
+            txt_box(l, i, i == g_menu_sel ? g_theme.highlight : g_theme.text, menu_label(items[i]));
     }
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
     panel_description(hint, g_theme.desc.lines);
@@ -2636,7 +2643,7 @@ int main(int argc, char **argv)
         uint32_t btn = read_pads(), down;
         uint64_t now;
         int was_playing = g_playing, was_copy = g_copy_screen, was_muted = g_muted, was_sel = g_sel;
-        int was_menu = g_menu;
+        int was_menu = g_menu, was_menu_sel = g_menu_sel;
         const dir_entry *was_ent = g_ent;
 
         down = btn & ~prev;
@@ -2779,8 +2786,16 @@ int main(int argc, char **argv)
         {
             /* the selected file name scrolls when too long for the list */
             int scrolled = 0;
-            if (g_sel != was_sel || g_ent != was_ent || g_menu != was_menu || g_playing != was_playing)
+            if (g_sel != was_sel || g_ent != was_ent || g_menu != was_menu || g_playing != was_playing
+                || g_menu_sel != was_menu_sel || (g_menu == 1 && down))
                 scroll_reset();
+            else if (g_panels && g_menu == 1 && !g_copy_screen)
+            {
+                int items[MENU_MAX], n = menu_items(items);
+                if (g_menu_sel < n)
+                    scrolled = scroll_step((int)strlen(menu_label(items[g_menu_sel])),
+                                           g_theme.list.cols < 51 ? g_theme.list.cols : 51);
+            }
             else if (g_panels && !g_playing && !g_menu && !g_copy_screen && g_nent > 0)
                 scrolled = scroll_step((int)strlen(g_ent[g_sel].name)
                                        + (g_ent[g_sel].dir && strcmp(g_ent[g_sel].name, "..") && g_cwd[0]),
