@@ -3,6 +3,7 @@
  *
  *   vmurun <file.vms> [seconds] [out_prefix] [every_n_frames] [press_spec]
  *   VMU_BIOS=dump.bin vmurun BIOS ...   (runs the BIOS on an empty VMU)
+ *   VMU_BIOS=dump.bin BIOS_BOOT=1 vmurun image.vmu ...   (... on that VMU image)
  *
  * Runs the program at 60 frames per second of emulated time and writes:
  *   <out_prefix>.png  contact sheet of LCD frames (one every N frames)
@@ -207,9 +208,13 @@ int main(int argc, char **argv)
         if (ok) printf("bios            : %s\n", bp);
     }
     vmue_audio_config(&g_vmu, 22050, 8000);
-    if (!size)
+    if (!size || getenv("BIOS_BOOT"))
     {
-        vmue_format_flash(&g_vmu, 2026, 11, 15, 12, 0, 0);
+        /* BIOS: an empty VMU; BIOS_BOOT=1 with a .vmu image: that image */
+        if (size == VMUE_FLASH_SIZE)
+            memcpy(g_vmu.flash, vms, VMUE_FLASH_SIZE);
+        else
+            vmue_format_flash(&g_vmu, 2026, 11, 15, 12, 0, 0);
         if (vmue_boot_bios(&g_vmu) != 0) { fprintf(stderr, "BIOS mode needs VMU_BIOS=dump.bin\n"); return 1; }
     }
     else

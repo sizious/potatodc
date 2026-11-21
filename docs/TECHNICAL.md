@@ -207,9 +207,15 @@ DreamPotato's `FileSystem.InitializeFileSystem()` writes: root block 255, FAT
 game area 0..127, dated from the Dreamcast clock) and starts the BIOS from
 reset (`vmue_boot_bios()`: PC 0 in ROM, the date setting first). It sets
 `bios_menu`, so EXIT_EX at `$01F0` runs the BIOS code (back to its menu)
-instead of stopping. Reset formats and boots again; Copy to VMU is hidden;
-nothing is saved. `VMU_BIOS=dump.bin build/test/vmurun.exe BIOS 20 out 60`
-runs the same on the PC (presses as for a program).
+instead of stopping. With a `.VMU` file selected in the list (or playing),
+its 128 KB are the flash instead (`g_bios_image`; a file that is not a
+formatted image falls back to the empty VMU). Reset boots again on the same
+contents (formatted again, or the image reloaded); Copy to VMU is hidden;
+nothing is saved. On the PC: `VMU_BIOS=dump.bin build/test/vmurun.exe BIOS
+20 out 60` (empty VMU), or `VMU_BIOS=dump.bin BIOS_BOOT=1 build/test/vmurun.exe
+image.vmu ...`, with presses as for a program. Checked that way with the US
+BIOS: date setting, Game mode starts the image's Tetris, MODE in Tetris
+(EXIT_EX) returns to the BIOS, the file screen reads the image (Free 193).
 
 ## Game saves
 
