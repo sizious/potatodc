@@ -1931,7 +1931,16 @@ static void build_credits(int cols)
         snprintf(title, sizeof title, "%s %s", base[0], potato_version());
         add_credit(title, cols);
     }
-    for (i = 1; base[i]; i++)
+    add_credit(base[1], cols);
+    if (g_standalone)                       /* one-program disc: how it was built */
+    {
+        add_credit("", cols);
+        add_credit("Standalone mode", cols);
+#ifdef HAVE_GINBOOT
+        add_credit("Exit routine enabled", cols);   /* back to the disc's menu */
+#endif
+    }
+    for (i = 2; base[i]; i++)
         add_credit(base[i], cols);
     if (t)
     {
