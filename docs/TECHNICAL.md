@@ -200,7 +200,9 @@ empty. Every one accepted is kept (up to 10, 64 KB each); the first is the
 default, and the menu picks another one or the stand-ins. With a BIOS the program's calls run the real
 code; the game still starts directly (no BIOS menu) and EXIT_EX still ends it.
 
-**Run BIOS** (START menu, normal mode, a Sega BIOS chosen). `start_bios()`
+**Run BIOS** (START menu or Y in the file list, normal mode, a Sega BIOS
+chosen; the BIOS hint shows each dump's version, read from its own
+"Version 1.005,1999/10/26,..." string by `bios_version()`). `start_bios()`
 formats the flash as an empty VMU (`vmue_format_flash()`: the layout
 DreamPotato's `FileSystem.InitializeFileSystem()` writes: root block 255, FAT
 254, directory 253..241 (13 blocks), 200 user blocks, hidden area 200..240,

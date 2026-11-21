@@ -69,8 +69,8 @@ L and R are not used during gameplay.
 | Resume | Goes back to the program (while playing; same as B) |
 | Sound | Toggles VMU sound on or off (A or Left/Right) |
 | VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
-| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected `VMU_BIOS.BIN` dump ("Sega /cd", "Sega /cd/BIOS", etc.); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
-| Run BIOS | Starts the Sega BIOS on an empty VMU, like a real VMU with a new battery: set the date, then use its menus with MODE. With a `.VMU` image selected in the list (or playing), that image is the VMU's contents instead, so its files show in the BIOS and its game starts from Game mode. Games started from the BIOS return to it. Only when a Sega BIOS is selected, not on single-program discs; nothing is saved |
+| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected `VMU_BIOS.BIN` dump ("Sega /cd", "Sega /cd/BIOS", etc.; the hint shows each one's version, e.g. v1.005 (1999/10/26)); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
+| Run BIOS | Also Y in the file list. Starts the Sega BIOS on an empty VMU, like a real VMU with a new battery: set the date, then use its menus with MODE. With a `.VMU` image selected in the list (or playing), that image is the VMU's contents instead, so its files show in the BIOS and its game starts from Game mode. Games started from the BIOS return to it. Only when a Sega BIOS is selected, not on single-program discs; nothing is saved |
 | Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
 | Reset | Restarts the currently running program (progress is saved first) |
 | Stop | Stops the program and returns to the file browser (unavailable on single-program discs) |

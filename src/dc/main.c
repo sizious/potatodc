@@ -102,6 +102,7 @@ static vmue_state  g_vmu;
 static vms_file   g_cur;             /* the program being played (or copied) */
 static int        g_bios_mode;       /* menu Run BIOS: the Sega BIOS runs on an empty VMU */
 static char       g_bios_image[256]; /* ... or on this .VMU image ("" = empty VMU) */
+static int        can_run_bios(void);
 static int        g_playing;         /* 1 while a program runs */
 static int        g_menu;            /* START menu: 0 none, 1 menu, 2 credits */
 static int        g_standalone;      /* the romdisk had a .VMS */
@@ -139,7 +140,7 @@ static uint8_t   *g_vms_data;
 #define BIOS_NAME   "VMU_BIOS.BIN"
 #define BIOS_SIZE   0x10000
 #define BIOS_MAX    10
-static struct { uint8_t *data; char from[16]; } g_bioses[BIOS_MAX];
+static struct { uint8_t *data; char from[16]; char ver[24]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
 static int        g_bios_run;        /* the one the program runs with */
@@ -313,6 +314,26 @@ static void make_file(vms_file *vf, const char *dir, const char *name)
  * empty) is kept; the menu picks one of them or the built-in stand-ins
  * (core/vmu_hle.c). The first one found is used by default.
  */
+/* "v1.005 (1999/10/26)" from the BIOS's own "Version 1.005,1999/10/26,..."
+   string (US and Japanese dumps have it), or "" */
+static void bios_version(const uint8_t *rom, char *out, size_t size)
+{
+    long i;
+    out[0] = 0;
+    for (i = 0; i + 8 < BIOS_SIZE; i++)
+        if (!memcmp(rom + i, "Version ", 8))
+        {
+            const char *v = (const char *)rom + i + 8, *c1, *c2;
+            c1 = memchr(v, ',', 16);
+            c2 = c1 ? memchr(c1 + 1, ',', 16) : NULL;
+            if (c1 && c2)
+                snprintf(out, size, "v%.*s (%.*s)", (int)(c1 - v), v, (int)(c2 - c1 - 1), c1 + 1);
+            else if (c1)
+                snprintf(out, size, "v%.*s", (int)(c1 - v), v);
+            return;
+        }
+}
+
 static void load_bios(int all_devices)
 {
     static const char *devs[] = { "/rd", "/cd", "/sd", "/ide", "/pc" };
@@ -339,6 +360,7 @@ static void load_bios(int all_devices)
         }
         g_bioses[g_nbios].data = data;
         snprintf(g_bioses[g_nbios].from, sizeof g_bioses[g_nbios].from, "%s", dir);
+        bios_version(data, g_bioses[g_nbios].ver, sizeof g_bioses[g_nbios].ver);
         printf("bios: %s\n", path);
         if (++g_nbios == 1)
             g_bios_sel = 1;                 /* the first one found (romdisk first) */
@@ -1714,8 +1736,20 @@ static void panel_browser(void)
         txt_box(d, 0, g_theme.entry ? g_theme.entry : g_theme.dim, !g_cwd[0] ? "Device" : !strcmp(g_ent[g_sel].name, "..") ? "Parent folder" : "Folder");
     panel_sound_exit(&g_theme.info, 1);
 
-    if (sel) help_bar(help_file, 4);
-    else     help_bar(help_dir, 4);
+    {
+        /* A, B, then Y: Run BIOS when a Sega BIOS is chosen, then START */
+        help_item h[5];
+        int k = 0;
+        memcpy(h, sel ? help_file : help_dir, 3 * sizeof h[0]);
+        k = 3;
+        if (can_run_bios())
+        {
+            h[k].icon = ICON_Y; h[k].key = "Y"; h[k].label = "Run BIOS";
+            k++;
+        }
+        h[k++] = (sel ? help_file : help_dir)[3];
+        help_bar(h, k);
+    }
 }
 
 static void panel_play(void)
@@ -1785,6 +1819,24 @@ static int        g_credits_cols;    /* width they were wrapped to */
 static void stop_program(void);
 static int  start_bios(void);
 static const vms_file *bios_image_target(void);
+static void stop_program(void);
+
+/* Run BIOS (menu, or Y in the file list): normal mode, a Sega BIOS chosen */
+static int can_run_bios(void)
+{
+    return !g_standalone && g_bios_sel > 0;
+}
+
+/* The BIOS on the selected .VMU image, or on an empty VMU */
+static void run_bios(void)
+{
+    const vms_file *img = bios_image_target();
+    snprintf(g_bios_image, sizeof g_bios_image, "%s", img ? img->path : "");
+    if (g_playing)
+        save_stop(&g_vmu);                  /* writes what is not saved yet */
+    if (start_bios() != 0)
+        stop_program();
+}
 static int  start_program(void);
 
 static const vms_file *menu_copy_target(void)
@@ -1804,7 +1856,7 @@ static int menu_items(int out[MENU_MAX])
     if (!g_standalone)                      /* one-program discs: their built-in BIOS only */
     {
         out[n++] = MENU_BIOS;
-        if (g_bios_sel)                     /* a Sega BIOS is chosen */
+        if (can_run_bios())                 /* a Sega BIOS is chosen */
             out[n++] = MENU_RUNBIOS;
     }
     if (menu_copy_target())
@@ -1868,18 +1920,18 @@ static void menu_hint(int item, char *buf, size_t size)
         break;
     case MENU_BIOS:
         if (!g_nbios)
-            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS (from VMU_BIOS.BIN %s). None found.",
-                     g_standalone ? "built in: make BIOS=..." : "on the root or in a BIOS folder");
+            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS. None found.");
         else
         {
-            char found[48] = "";
+            char found[120] = "";
             int k;
             for (k = 0; k < g_nbios; k++)
             {
                 size_t l = strlen(found);
-                snprintf(found + l, sizeof found - l, "%s%s", k ? " " : "", g_bioses[k].from);
+                snprintf(found + l, sizeof found - l, "%s%s%s%s", k ? ", " : "", g_bioses[k].from,
+                         g_bioses[k].ver[0] ? " " : "", g_bioses[k].ver);
             }
-            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS (from VMU_BIOS.BIN on the root or in a BIOS folder). Found: %s.%s",
+            snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS. Found: %s.%s",
                      found, g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
         }
         break;
@@ -2088,15 +2140,8 @@ static void menu_input(uint32_t down)
         g_menu = 0;
         break;
     case MENU_RUNBIOS:
-        {
-            const vms_file *img = bios_image_target();   /* a .VMU, or an empty VMU */
-            snprintf(g_bios_image, sizeof g_bios_image, "%s", img ? img->path : "");
-        }
         g_menu = 0;
-        if (g_playing)
-            save_stop(&g_vmu);              /* writes what is not saved yet */
-        if (start_bios() != 0)
-            stop_program();
+        run_bios();
         break;
     case MENU_ABOUT:
         g_menu = 2;
@@ -2535,6 +2580,8 @@ static void browser_input(uint32_t down)
     }
     else if ((down & CONT_B) && g_cwd[0])
         go_up();
+    else if ((down & CONT_Y) && can_run_bios())
+        run_bios();                         /* as the menu's Run BIOS */
     else if (down & CONT_START)
         open_menu();
 }
