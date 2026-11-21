@@ -1,11 +1,10 @@
 #!/bin/sh
 # stage_theme.sh THEME_DIR OUT_DIR [MAIN_FILE] [FONT_FILE]
 #
-# Copies a PotatoDC theme folder into OUT_DIR (the romdisk's THEME folder),
-# from the folder itself and its img/ subfolder (src/, for the PSDs and other
-# sources, is not read):
+# Copies a PotatoDC theme folder into OUT_DIR (the romdisk's THEME folder);
+# its subfolders (src/, for the PSDs and other sources) are not read:
 #   THEME.INI          copied
-#   CREDITS.TXT        copied (lines added to the About screen)
+#   ABOUT.TXT          copied (lines added to the About screen)
 #   NAME.PVR           copied (name upper-cased)
 #   NAME.png           converted by png2pvr.py: MAIN / MENU / ABOUT / SPLASH -> bg,
 #                      FONT -> font, anything else (BTN_*, CURSOR, ARROW_*) -> icon
@@ -33,7 +32,7 @@ convert() {     # convert SRC NAME
 }
 
 if [ -n "$theme" ] && [ -d "$theme" ]; then
-    for f in "$theme"/* "$theme"/img/*; do
+    for f in "$theme"/*; do
         [ -f "$f" ] || continue
         dir=$(dirname "$f")
         base=$(basename "$f")
@@ -42,7 +41,7 @@ if [ -n "$theme" ] && [ -d "$theme" ]; then
         case "$name" in TEMPLATE*|README*) continue ;; esac
         case "$ext" in
             ini) [ "$name" = THEME ] && cp "$f" "$out/THEME.INI" && echo "$out/THEME.INI: copied" ;;
-            txt) [ "$name" = CREDITS ] && cp "$f" "$out/CREDITS.TXT" && echo "$out/CREDITS.TXT: copied" ;;
+            txt) [ "$name" = ABOUT ] && cp "$f" "$out/ABOUT.TXT" && echo "$out/ABOUT.TXT: copied" ;;
             pvr) convert "$f" "$name" ;;
             png) [ -f "$dir/$name.PVR" ] || [ -f "$dir/$name.pvr" ] || convert "$f" "$name" ;;
             bmp) [ "$name" = VMUICON ] && { python3 "$here/bmp2vmu.py" "$f" "$out/VMUICON.BIN" || exit 1; } ;;

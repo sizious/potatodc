@@ -4,13 +4,12 @@ A theme is a folder in this directory. By default, `make` builds with `themes/de
 `make THEME=themes/mytheme` selects another theme, and `THEME=` builds without a theme (plain look).
 Inside PotatoDC, this folder is mounted as `/rd/THEME`.
 
-Layout of a theme folder (as `themes/default`): `theme.ini` (and `credits.txt`) at the
-top, the images in `img/`, and their sources (PSD files and so on) in `src/`, which the
-build does not read. Images can also sit directly next to `theme.ini`.
+A theme folder holds `theme.ini`, `about.txt` and the images; their sources (PSD
+files and so on) can go in a `src/` folder inside it, which the build does not read
+(as in `themes/default`).
 
 **Without rebuilding**: In normal mode, a `THEME` folder at the root of the
-SD card, optical disc, or PC host (dcload) containing matching files (images directly
-in it or in its `img` folder, so a copy of a theme folder works as is) overrides the
+SD card, optical disc, or PC host (dcload) containing matching files overrides the
 built-in theme on a file-by-file basis: each detected file replaces the built-in asset,
 while omitted files retain their default values. Theme locations are searched in the order:
 PC, disc, and SD card (so files on the SD card take highest priority).
@@ -40,7 +39,7 @@ Filenames are case-insensitive (`main.png` works).
 | `CURSOR` | 32x32 | Rendered to the left of the selected item when `[list] cursor_x` is configured |
 | `ARROW_UP`, `ARROW_DN` | 32x32 | Rendered when the file list or credits text can be scrolled |
 | `VMUICON.bmp` | 48x32 | Picture shown on the real VMUs (A1-D1) while no program runs (splash, file list, menu, About); dark pixels are on. Converted at build time by `tools/bmp2vmu.py` to `VMUICON.BIN` (an external `THEME` folder needs the `.BIN`: `python tools/bmp2vmu.py VMUICON.bmp VMUICON.BIN`). Uncompressed BMP, 1, 4, 8, 24 or 32 bits. If omitted, the VMUs stay blank |
-| `CREDITS.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[about]` width, preserving empty lines (e.g. theme name and author details) |
+| `ABOUT.TXT` | | Additional text appended below PotatoDC's credits (START menu -> About): plain text, one line per entry, wrapped to fit `[about]` width, preserving empty lines (e.g. theme name and author details) |
 
 When both a background (`MAIN` or `MENU`) **and** `FONT` are present, PotatoDC enables
 the custom theme layout; otherwise, it falls back to its built-in plain layout. Any missing

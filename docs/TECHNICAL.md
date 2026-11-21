@@ -117,7 +117,7 @@ playing, or the file selected in the browser), Reset (while playing:
 again), Stop (while playing in normal mode: back to the list), About (the
 credits), Exit
 (leave PotatoDC). The credits are
-PotatoDC's own lines followed by the theme's `CREDITS.TXT` (plain text, one
+PotatoDC's own lines followed by the theme's `ABOUT.TXT` (plain text, one
 line per line, wrapped to the list width), scrolled with the D-pad.
 
 **Long texts** (theme layout). `txt_box()` cuts a line to its box's `cols`
@@ -137,8 +137,7 @@ wrapped in the description panel.
 `src/dc/theme.c` loads `/rd/THEME` (built in), then, in normal mode, a
 `THEME` folder on `/pc`, `/cd` and `/sd`, in that order: each file found
 replaces the one loaded before (so SD wins), and a `THEME.INI` replaces the
-layout (over the defaults). Images are looked for in the folder, then in
-its `img` folder; for each it takes `NAME.PVR`, else `NAME.PNG` (else
+layout (over the defaults). For each image it takes `NAME.PVR`, else `NAME.PNG` (else
 `name.png`), and frees the picture it replaces before loading it (video
 memory has no room for a second set of 640x480 backgrounds). PNGs are decoded with libpng's simplified API
 (`png_image_*`, RGBA) and converted like `tools/png2pvr.py` does: `MAIN` (or Manifest's `BKGND`) /

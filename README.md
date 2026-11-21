@@ -132,13 +132,12 @@ No BIOS is included with PotatoDC.
 ## Using your own theme without rebuilding
 
 Create a folder named `THEME` at the root of the disc or SD card, and
-place any theme files you want to customize inside (images directly in it or in an
-`img` folder inside it, as in `themes/default`), as PNG (or PVR) images:
+place any theme files you want to customize inside, as PNG (or PVR) images:
 `MAIN.PNG` (640x480), `MENU.PNG` and `ABOUT.PNG` (optional distinct backgrounds for the file browser
 and the About screen),
 `FONT.PNG` (512x512), button icons (`BTN_A.PNG`, ..., 32x32),
 `SPLASH.PNG`, and optionally `THEME.INI` (layout and colours) and
-`CREDITS.TXT`. Each file replaces the corresponding asset built into PotatoDC; all other assets retain
+`ABOUT.TXT`. Each file replaces the corresponding asset built into PotatoDC; all other assets retain
 their defaults. The SD card takes precedence over the disc. Single-program discs only use their
 built-in theme. See [themes/README.md](themes/README.md) for full details.
 

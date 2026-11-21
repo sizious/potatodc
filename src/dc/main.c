@@ -2054,7 +2054,7 @@ static void menu_hint(int item, char *buf, size_t size)
     }
 }
 
-/* Credits: PotatoDC's own lines, then the theme's CREDITS.TXT, wrapped */
+/* Credits: PotatoDC's own lines, then the theme's ABOUT.TXT, wrapped */
 static void add_credit(const char *s, int cols)
 {
     char lines[6][LINE_BUF];

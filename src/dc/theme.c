@@ -12,7 +12,7 @@
  *
  * plus button icons (BTN_*.PVR, 32x32) and THEME.INI (layout, colours).
  * They are read from the romdisk folder /rd/THEME (and in normal mode a
- * THEME folder on SD, disc or PC), and the img folder in it; without them PotatoDC keeps its flat
+ * THEME folder on SD, disc or PC); without them PotatoDC keeps its flat
  * background and the BIOS font. See themes/README.md.
  */
 #include <kos.h>
@@ -33,7 +33,7 @@ typedef struct
 } pvr_image;
 
 static pvr_image g_bg, g_menu_bg, g_about_bg, g_font, g_splash;
-static char     *g_credits;         /* CREDITS.TXT of the theme, or NULL */
+static char     *g_credits;         /* ABOUT.TXT of the theme, or NULL */
 static int draw_fullscreen(const pvr_image *im, float z);
 
 #define FONT_PITCH   24
@@ -473,7 +473,7 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
 static uint8_t g_vmu_icon[192];    /* 48x32, 1 bit per pixel, VMU LCD layout */
 static int     g_has_vmu_icon;
 
-/* The pictures of a theme folder (the folder itself, then its img folder) */
+/* The pictures of a theme folder */
 static void load_images(const char *dir)
 {
     char path[64];
@@ -506,16 +506,8 @@ static void load_dir(const char *dir)
 {
     char path[64];
     FILE *f;
-    DIR *d;
     load_images(dir);
-    snprintf(path, sizeof path, "%s/img", dir);
-    d = opendir(path);
-    if (d)
-    {
-        closedir(d);
-        load_images(path);
-    }
-    snprintf(path, sizeof path, "%s/CREDITS.TXT", dir);
+    snprintf(path, sizeof path, "%s/ABOUT.TXT", dir);
     f = fopen(path, "rb");
     if (f)
     {

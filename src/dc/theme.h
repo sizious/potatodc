@@ -12,7 +12,7 @@
  *   ABOUT.PVR   background of the About screen (optional: MENU, or MAIN)
  *   BTN_*.PVR   button icons        THEME.INI   layout and colours
  *   SPLASH.PVR  splash screen (normal mode)
- *   CREDITS.TXT lines added to the credits screen
+ *   ABOUT.TXT   lines added to the About screen (credits)
  * See themes/README.md.
  */
 
@@ -79,7 +79,7 @@ void theme_free_splash(void);
 /* The picture for the real VMUs while no program runs (VMUICON.BIN, 192
    bytes: 48x32, 6 bytes per row, left pixel = high bit), or NULL */
 const uint8_t *theme_vmu_icon(void);
-/* The theme's CREDITS.TXT (text, lines separated by newlines), or NULL. */
+/* The theme's ABOUT.TXT (text, lines separated by newlines), or NULL. */
 const char *theme_credits(void);
 
 /* Full-screen background / splash image in the opaque list; 0 if there is none.
