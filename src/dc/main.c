@@ -1974,6 +1974,13 @@ static void add_credit(const char *s, int cols)
         strcpy(g_credit_lines[g_ncredits++], lines[i]);
 }
 
+/* The theme puts "PotatoDC Ver. ..." at a fixed place on the About screen
+   ([credits] version_x >= 0), instead of the first line of the credits */
+static int credits_version_fixed(void)
+{
+    return g_panels && g_theme.credits_ver_x >= 0;
+}
+
 static void build_credits(int cols)
 {
     static const char *const base[] = {
@@ -2001,6 +2008,7 @@ static void build_credits(int cols)
         return;
     g_credits_cols = cols;
     g_ncredits = 0;
+    if (!credits_version_fixed())           /* else drawn apart, see panel_credits() */
     {
         char title[32];
         snprintf(title, sizeof title, "%s %s", base[0], potato_version());
@@ -2208,6 +2216,7 @@ static void panel_menu(void)
 
 static void panel_credits(void)
 {
+    char ver[32];
     static const help_item help[] = { { ICON_DPAD_UD, "Pad", "Scroll" }, { ICON_B, "B", "Back" } };
     const theme_box *l = &g_theme.credits;
     int i, rows = credits_rows();
@@ -2216,7 +2225,7 @@ static void panel_credits(void)
     if (g_theme.credits_title)
         txt_box(&g_theme.title, 0, g_theme.text, "About");
     for (i = 0; i < rows && g_credits_top + i < g_ncredits; i++)
-        txt_box(l, i, i == 0 && g_credits_top == 0 ? g_theme.highlight : g_theme.text,
+        txt_box(l, i, i == 0 && g_credits_top == 0 && !credits_version_fixed() ? g_theme.highlight : g_theme.text,
                 g_credit_lines[g_credits_top + i]);
     if (g_theme.credits_arrows_x >= 0)
     {
@@ -2224,6 +2233,11 @@ static void panel_credits(void)
             icon_at(ICON_UP, g_theme.credits_arrows_x, g_theme.credits_arrow_up_y, 32);
         if (g_credits_top + rows < g_ncredits)
             icon_at(ICON_DOWN, g_theme.credits_arrows_x, g_theme.credits_arrow_down_y, 32);
+    }
+    if (credits_version_fixed())            /* [credits] version_x / version_y */
+    {
+        snprintf(ver, sizeof ver, "PotatoDC %s", potato_version());
+        txt_argb(g_theme.credits_ver_x, g_theme.credits_ver_y, g_theme.credits_ver_size, g_theme.highlight, ver);
     }
     if (g_theme.credits_help)
         help_bar(help, 2);

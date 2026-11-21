@@ -64,7 +64,7 @@ while `default/THEME.INI` specifies `MENU`, `CREDITS`, and distinct screen secti
 | `[description]` | Lower-left text panel (program description, filename, menu tips): `x`, `y`, `cols`, `lines` (0 hides), `size`, `row_height` |
 | `[info]` | Lower-right text panel (sound setting, exit destination): `x`, `y`, `cols`, `lines` (0 hides; values >= 5 display exit destination), `size`, `row_height` |
 | `[play_description]`, `[play_info]` | Matching description and info panels during gameplay (save state, BIOS version, filename, audio): identical options, inheriting missing values from `[description]` and `[info]`. Set `lines = 0` to hide when `BKGND` lacks dedicated panels |
-| `[credits]` | Credits viewer: `x`, `y`, `cols`, `rows`, `size`, `row_height`, `arrows_x`, `arrow_up_y`, `arrow_down_y` (inherits missing values from `[list]`), `title` and `help` (0 hides title or help bar; B or START still exits) |
+| `[credits]` | Credits viewer: `x`, `y`, `cols`, `rows`, `size`, `row_height`, `arrows_x`, `arrow_up_y`, `arrow_down_y` (inherits missing values from `[list]`), `title` and `help` (0 hides title or help bar; B or START still exits), `version_x`, `version_y`, `version_size` ("PotatoDC Ver. YYYYMMDD" at a fixed place, in `highlight`; without `version_x` it is the first line of the scrolling text) |
 | `[version]` | "Ver. YYYYMMDD" on the splash screen, in the `text` colour: `x`, `y`, `size`, `lines` (0 hides it). Default: bottom left (16, 456), size 12 |
 | `[help]` | Dynamic help bar: `x`, `y` (icon top position), `icon` (icon dimension), `size` (text label size), `gap` (spacing between button hints) |
 

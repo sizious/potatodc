@@ -47,6 +47,8 @@ typedef struct
     theme_box credits;                      /* credits text ([list] for keys not set) */
     int       credits_arrows_x, credits_arrow_up_y, credits_arrow_down_y;
     int       credits_title, credits_help;  /* 0 = no title / help bar on the credits screen */
+    int       credits_ver_x, credits_ver_y, credits_ver_size;  /* "PotatoDC Ver. ..." fixed there;
+                                               x -1 = first line of the scrolling text instead */
     theme_box copy;                         /* copy to VMU text */
     int       lcd_x, lcd_y, lcd_bezel;      /* lcd_x -1 = centred */
     float     lcd_scale;                    /* 1 = native 48x32, ratio always kept */

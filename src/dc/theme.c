@@ -147,6 +147,9 @@ static void layout_defaults(theme_layout *t)
     t->credits_arrows_x = t->credits_arrow_up_y = t->credits_arrow_down_y = UNSET;
     t->credits_title = 1;
     t->credits_help = 1;
+    t->credits_ver_x = -1;                  /* the version is the credits' first line */
+    t->credits_ver_y = 448;
+    t->credits_ver_size = 16;
     t->bar_x = 8;      t->bar_w = 624;
     t->cursor_x = -1;
     t->arrows_x = 600; t->arrow_up_y = 87; t->arrow_down_y = 232;
@@ -270,6 +273,9 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "arrow_down_y")) g_theme.credits_arrow_down_y = n;
             else if (!strcmp(k, "title")) g_theme.credits_title = n;
             else if (!strcmp(k, "help")) g_theme.credits_help = n;
+            else if (!strcmp(k, "version_x")) g_theme.credits_ver_x = n;
+            else if (!strcmp(k, "version_y")) g_theme.credits_ver_y = n;
+            else if (!strcmp(k, "version_size")) g_theme.credits_ver_size = n;
             else set_box(&g_theme.credits, k, n);
         }
         else if (!strcmp(sect, "copy"))        set_box(&g_theme.copy, k, n);
