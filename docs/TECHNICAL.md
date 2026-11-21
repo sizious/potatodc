@@ -164,6 +164,14 @@ In this order (`src/dc/platform.c`):
 
 The VMU screens (A1-D1) are blanked and unsaved game progress is written first.
 
+**MODE confirmation.** When Y (MODE) is pressed outside Run BIOS mode, the
+frontend copies the whole `vmue_state` (`g_mode_snap`, before the program sees
+the button). If the program then ends with EXIT_EX within 2 s
+(`MODE_GRACE_US`), the START menu opens on a popup (`CONFIRM_MODE`): START
+stops it as before, B puts the copy back (keeping `flash_writes`, so the save
+logic still sees any write made since) and the program goes on. A later exit
+(e.g. a game's own "quit?" screen confirmed with A) is not asked again.
+
 ## BIOS
 
 Without a BIOS image (the default) the program's BIOS calls are C stand-ins
@@ -177,7 +185,7 @@ v1.05 disassembly, [gyrovorbis/vmu-bios-disassembly](https://github.com/gyrovorb
 | `$0120` FM_PRD_EX | FlashReadPage | identical: always 128 bytes to `$80-$FF` (the loop's `bz` tests ACC = the buffer pointer, not TRL; the disassembly's comment says otherwise), TRL = start + `$80`, ACC = 0, FPR = FmBank |
 | `$0130` TIMER_EX | BaseTimerIsr + ClockTick | clock with month lengths and leap years, YearDiv4, button bookkeeping, IdleTicks / HalfSecTicks / FastTicks; PSW kept; returns to `$0139` |
 | `$0140` SLEEP_EX | SleepUntilWake | LCD off, wait for release, P3 interrupt on, wake on SLEEP, LCD on, IdleTicks = 1 |
-| `$01F0` EXIT_EX | ExitToBios | stops the program (the player goes back to its list / exits) |
+| `$01F0` EXIT_EX | ExitToBios | stops the program (the player goes back to its list / exits; within 2 s of MODE it asks first, see below) |
 
 The game starts with the state GameModeLaunch leaves (`OCR=$A3`, `SP=$7F`, RAM
 bank 1, game icon, `GameLastBlock`, `BatteryCheck = 0`). Not emulated: the

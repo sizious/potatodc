@@ -80,7 +80,9 @@ L and R are not used during gameplay.
 | Exit | Leaves PotatoDC and returns to the main program (the disc's menu), the Dreamcast menu, or dcload |
 
 Reset, Stop, Exit, and Run BIOS while a program plays, ask first: START confirms, B
-cancels (A does not, so it cannot be pressed by mistake). In the menu, navigate with Up/Down (hold to repeat, faster and faster) and
+cancels (A does not, so it cannot be pressed by mistake). The same goes for a program
+quitting just after MODE (Y): START goes back to the file list (standalone mode: leaves
+PotatoDC), B goes back to the program as it was before MODE. In the menu, navigate with Up/Down (hold to repeat, faster and faster) and
 press A; B or START closes it. Any
 connected controller can be used, and the help bar at the bottom of the screen always
 shows active buttons.

@@ -2185,6 +2185,16 @@ static void open_menu(void)
 
 
 /* Reset, Stop, Exit, and Run BIOS over a running program: asked first */
+/* MODE (Y) ended the program: asked as the menu items below. When MODE is
+   pressed, the emulated VMU is copied; if the program then exits within
+   MODE_GRACE_US, START leaves it and B puts the copy back (the program goes on
+   as if MODE had not been pressed). Not in Run BIOS mode: MODE there goes back
+   to the BIOS menu, as on a VMU. */
+#define CONFIRM_MODE  100
+#define MODE_GRACE_US 2000000u
+static vmue_state g_mode_snap;
+static uint64_t   g_mode_snap_us;           /* when it was taken, 0 = none */
+
 static int menu_needs_confirm(int item)
 {
     return item == MENU_RESET || item == MENU_STOP || item == MENU_EXIT
@@ -2207,6 +2217,14 @@ static void confirm_question(int item, char *buf, size_t size)
     case MENU_RUNBIOS:
         snprintf(buf, size, "Stop \001%s\001 and start the BIOS?", g_cur.desc);
         break;
+    case CONFIRM_MODE:
+        if (g_standalone)
+            snprintf(buf, size, "\001%s\001 is quitting (MODE). Leave PotatoDC and return to %s?",
+                     g_cur.desc, exit_target_name());
+        else
+            snprintf(buf, size, "\001%s\001 is quitting (MODE). Go back to the file list?",
+                     g_cur.desc);
+        break;
     default:
         snprintf(buf, size, "Leave PotatoDC and return to %s?", exit_target_name());
     }
@@ -2226,7 +2244,20 @@ static void menu_input(uint32_t down)
             menu_do(item);
         }
         else if (down & CONT_B)
+        {
             g_confirm = -1;
+            if (item == CONFIRM_MODE)
+            {
+                /* back to the moment MODE was pressed; flash_writes keeps its
+                   count, so the save logic (save.c) still sees what the
+                   program wrote since, if anything */
+                vmue_u32 writes = g_vmu.flash_writes;
+                g_vmu = g_mode_snap;
+                g_vmu.flash_writes = writes;
+                g_mode_snap_us = 0;
+                g_menu = 0;
+            }
+        }
         return;                             /* nothing else while it asks */
     }
     if (g_menu_sel >= n)
@@ -2301,6 +2332,16 @@ static void menu_do(int item)
         g_menu = 0;
         run_bios();
         break;
+    case CONFIRM_MODE:
+        g_menu = 0;
+        g_mode_snap_us = 0;
+        if (g_standalone)
+        {
+            printf("exit: the program ended\n");
+            leave();
+        }
+        stop_program();
+        break;
     case MENU_ABOUT:
         g_menu = 2;
         g_credits_top = 0;
@@ -2349,6 +2390,7 @@ static void panel_menu(void)
     {
         /* the question in a box ([popup] in THEME.INI); START: yes, B: no */
         static const help_item ask[] = { { ICON_START, "START", "Confirm" }, { ICON_B, "B", "Cancel" } };
+        static const help_item ask_mode[] = { { ICON_START, "START", "Quit" }, { ICON_B, "B", "Keep playing" } };
         const theme_box *p = &g_theme.popup_text;
         char q[160], lines[6][LINE_BUF];
         int k, m;
@@ -2358,7 +2400,7 @@ static void panel_menu(void)
         g_popup_w = g_theme.popup_w; g_popup_h = g_theme.popup_h;
         for (k = 0; k < m; k++)
             txt_box(p, k, g_theme.text, lines[k]);
-        help_bar(ask, 2);
+        help_bar(g_confirm == CONFIRM_MODE ? ask_mode : ask, 2);
         return;
     }
     for (i = 0; i < n; i++)
@@ -2424,7 +2466,7 @@ static void draw_menu_text(void)
         m = wrap(hint, 40, lines, 4);
         for (k = 0; k < m; k++)
             txt_line(LIST_ROW + 2 + k, 0xFFFF, lines[k]);
-        txt_line(15, GREY, "START: confirm  B: cancel");
+        txt_line(15, GREY, g_confirm == CONFIRM_MODE ? "START: quit  B: keep playing" : "START: confirm  B: cancel");
         txt_upload();
         return;
     }
@@ -2957,6 +2999,11 @@ int main(int argc, char **argv)
                 }
             }
 #endif
+            if ((down & CONT_Y) && !g_bios_mode)
+            {
+                g_mode_snap = g_vmu;            /* before the program sees MODE */
+                g_mode_snap_us = now;
+            }
             vmue_set_buttons(&g_vmu, map_buttons(btn));
             vmue_run(&g_vmu, (vmue_u32)(q / 1000000));
             save_poll(&g_vmu, g_copy_screen);   /* 2 s after the game's last flash write */
@@ -2967,12 +3014,20 @@ int main(int argc, char **argv)
             {
                 if (g_vmu.status == VMUE_BAD_BIOS_CALL)
                     printf("stopped: call to unknown BIOS address %04X\n", g_vmu.bad_call_pc);
-                if (g_standalone)
+                if (g_vmu.status == VMUE_EXITED && g_mode_snap_us && now - g_mode_snap_us < MODE_GRACE_US)
                 {
-                    printf("exit: the program ended\n");
-                    leave();
+                    open_menu();                /* MODE just now: ask (START: quit, B: go on) */
+                    g_confirm = CONFIRM_MODE;
                 }
-                stop_program();
+                else
+                {
+                    if (g_standalone)
+                    {
+                        printf("exit: the program ended\n");
+                        leave();
+                    }
+                    stop_program();
+                }
             }
         }
         last_us = now;
