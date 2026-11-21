@@ -1,43 +1,43 @@
 # PotatoDC - technical notes
 
-How PotatoDC works inside, how to build and test it, and what has been
-checked. For using it, see the [README](../README.md).
+Internal architecture of PotatoDC, instructions for building and testing, and compatibility test results. For end-user documentation, see the [README](../README.md).
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `src/core/` | Emulator core: C89, no dependencies (`vmu.h` is its API) |
-| `src/dc/` | Dreamcast frontend (KallistiOS): modes, browser, themes, saves, copy to VMU, exits |
-| `test/` | PC test tools for the core (`make test`) |
-| `tools/` | Build and asset scripts (Python, sh) |
-| `themes/` | Themes; `default/` is the default (see [themes/README.md](../themes/README.md)) |
-| `samples/` | Not in the repository (ignored): VMS/DCI files for testing, put on the disc by `make cdi` when present |
-| `Makefile` | Builds everything into `build/` |
+| `src/core/` | Emulator core: written in C89 with zero external dependencies (`vmu.h` provides the public API) |
+| `src/dc/` | Dreamcast frontend (KallistiOS): operating modes, file browser, theme loader, save management, VMU copier, and exit handlers |
+| `test/` | Host PC test suite and validation tools for the emulation core (`make test`) |
+| `tools/` | Build automation and asset conversion scripts (Python, shell) |
+| `themes/` | Visual themes; `default/` is built in by default (see [themes/README.md](../themes/README.md)) |
+| `samples/` | Excluded from the repository (.gitignore): collection of VMS/DCI test files, packaged onto the disc by `make cdi` when present |
+| `Makefile` | Project makefile; outputs all build artifacts to `build/` |
 
 ### Source files
 
 | Path | What |
 |---|---|
-| `src/core/vmu.h` | Public API and machine state (`vmue_state`, about 140 KB, no malloc) |
-| `src/core/vmu.c` | CPU (LC86K87), memory map, SFRs, timers T0/T1/base timer, interrupts, LCD, audio |
-| `src/core/vmu_hle.c` | C stand-ins for the BIOS calls ($100 write, $110 verify, $120 read, $130 clock tick, $140 sleep, $1F0 exit) |
-| `src/core/vmu_dci.c` | DCI files (Nexus card dumps): directory entry + byte-swapped data, decoded to VMS |
-| `src/core/vmu_image.c` | VMU files (whole 128 KB flash): the game found through the root block, directory and FAT |
-| `src/dc/main.c` | Frontend: modes, browser, screens, splash, copy to VMU, VMU mirror |
-| `src/dc/theme.c` | Themes: THEME.INI, PVR images, font, icons |
-| `src/dc/save.c` | Game saves on a real VMU |
-| `src/dc/platform.c`, `src/dc/exitgo.s` | Storage mounts and the three exits (GinBoot hand-over) |
-| `test/vmurun.c` | Runs a program headless: PNG contact sheet, WAV, raw LCD frames |
-| `test/vmubatch.c` | Runs many programs headless, one line each (status, freeze, blank, sound, flash writes) |
-| `test/vmutrace.c` | Built with `-DVMUE_TRACE`: instructions/SFRs/stack/BIOS calls used, listing of executed code (`vmutrace f.vms 60 list`), linear disassembly (`... list 0480 0600`) |
-| `test/hletest.c` | Checks of the BIOS stand-ins against the disassembly |
-| `tools/png2pvr.py` | PNG <-> PVR (background, font, icons) |
-| `tools/stage_theme.sh` | Copies / converts a theme folder into the romdisk |
-| `tools/vms2dci.py` | VMS (+VMI) to DCI and back (`-d`) |
-| `tools/make_template.py`, `tools/make_trigger_icons.py` | Theme template image, L/R trigger icons |
-| `tools/ginboot_inv.py` | Stores GinBoot inverted for the build |
-| `tools/make_test_disc.sh` | Ginsu test disc (see below) |
+| `src/core/vmu.h` | Public API and machine state structure (`vmue_state`, ~140 KB, zero dynamic allocation) |
+| `src/core/vmu.c` | CPU core (Sanyo LC86K87), memory mapping, SFRs, timers (T0, T1, base timer), interrupt dispatch, LCD controller, and audio generation |
+| `src/core/vmu_hle.c` | High-level emulation (HLE) C routines replacing BIOS service calls ($100 write, $110 verify, $120 read, $130 clock tick, $140 sleep, $1F0 exit) |
+| `src/core/vmu_dci.c` | DCI format decoder (Nexus card dumps): directory entry parsing and 4-byte endian correction converted to VMS |
+| `src/core/vmu_image.c` | `.VMU` dump extractor (full 128 KB flash): locates game executable by traversing the root block, directory records, and FAT chains |
+| `src/dc/main.c` | Dreamcast frontend: operating mode management, file browser, UI screens, splash animation, VMU copying, and real-time VMU LCD mirroring |
+| `src/dc/theme.c` | Theme engine: `THEME.INI` parsing, PVR texture loading, font atlas rendering, and icon management |
+| `src/dc/save.c` | Save game management and physical VMU persistence |
+| `src/dc/version.c` | "Ver. YYYYMMDD" from the build date (`__DATE__`), shown in the credits; compiled on every build |
+| `src/dc/platform.c`, `src/dc/exitgo.s` | Filesystem mount management and exit loaders (GinBoot hand-off mechanism) |
+| `test/vmurun.c` | Headless execution runner: produces PNG frame contact sheets, WAV audio captures, and raw LCD frame logs |
+| `test/vmubatch.c` | Automated batch test runner: executes test suites headless with single-line status summaries (execution state, freeze detection, blank frames, sound, flash writes) |
+| `test/vmutrace.c` | Diagnostic profiler (compiled with `-DVMUE_TRACE`): logs instruction, SFR, stack, and BIOS usage, execution traces (`vmutrace f.vms 60 list`), and linear disassemblies (`... list 0480 0600`) |
+| `test/hletest.c` | Unit test suite validating BIOS HLE routines against official disassembly behavior |
+| `tools/png2pvr.py` | Bidirectional converter between PNG and Sega PVR texture formats (backgrounds, fonts, icons) |
+| `tools/stage_theme.sh` | Prepares and converts theme assets for embedding into the romdisk |
+| `tools/vms2dci.py` | Bidirectional converter between VMS (+VMI) and DCI format (`-d`) |
+| `tools/make_template.py`, `tools/make_trigger_icons.py` | Generates visual layout templates and L/R analog trigger icon textures |
+| `tools/ginboot_inv.py` | Inverts GinBoot binary bits to prevent false signature matches during build packaging |
+| `tools/make_test_disc.sh` | Builds a standalone Ginsu test disc image (see below) |
 
 ## Building
 

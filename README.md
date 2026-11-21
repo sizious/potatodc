@@ -2,43 +2,41 @@
 
 *A DreamPotato rewrite for the Sega Dreamcast.*
 
-PotatoDC plays Visual Memory Unit (VMU) games and demos on the Dreamcast
-itself, on your TV. Pick a VMU program from a disc or an SD card and play it
-with the controller; the picture also appears on the VMUs plugged into your
+PotatoDC plays Visual Memory Unit (VMU) games and demos directly on the Sega Dreamcast,
+on your TV. Select a VMU program from a disc or an SD card and play it
+with the controller; the display is also mirrored onto VMUs connected to your
 controllers. You can copy a program to a real VMU to take it with you, and
-your game progress is kept.
+your game progress is automatically saved.
 
 It is based on [DreamPotato](https://github.com/RikkiGibson/DreamPotato), a
-VMU emulator for the PC, rewritten to run on the Dreamcast.
+VMU emulator for the PC, rewritten to run natively on the Dreamcast.
 
 ## Features
 
-- Plays VMU programs: `.VMS` files (with their `.VMI` when there is one),
-  `.DCI` files (Nexus memory card dumps) and `.VMU` files (a whole VMU's
-  memory: the game in it is played)
-- Works without Sega's VMU BIOS; an official BIOS dump can be added if you
+- Plays VMU programs: `.VMS` files (with matching `.VMI` descriptors when present),
+  `.DCI` files (Nexus memory card dumps), and `.VMU` files (full 128 KB VMU
+  flash dumps containing an executable game)
+- Works without Sega's official VMU BIOS; an authentic BIOS dump can also be added if you
   have one
-- Sound, and the VMU's status icons (file, game, clock, flash) under the screen
-- Shows the game on every VMU plugged into a controller (slots A1, B1, C1, D1)
-- Copies a program to a real VMU, with a progress bar and a beep when done
-- Keeps your game progress on a real VMU, like a normal save
-- Themes: background, font, button pictures, colours, layout and splash screen
-  can all be changed (see [themes/README.md](themes/README.md)); a theme can
-  also be put on the disc or an SD card, as PNG or PVR images
-- Can be built as a one-program disc that starts straight away, for example
-  for a demo compilation
-- A START menu: sound on/off, copy to a VMU, credits, exit
+- Sound emulation, and the VMU's status icons (file, game, clock, flash) displayed under the screen
+- Mirrors the game display to every VMU connected to a controller (slots A1, B1, C1, D1)
+- Copies programs to a real VMU, featuring a progress bar and a chime when done
+- Preserves your game progress on a real VMU, just like a normal save
+- Themes: background, font, button icons, colours, layout, and splash screen
+  can all be customized (see [themes/README.md](themes/README.md)); themes can
+  also be loaded directly from the disc or an SD card, as PNG or PVR images
+- Can be built as a single-program autoboot disc, for example
+  for a demo compilation or standalone release
+- An in-game START menu: sound toggle, copy to VMU, credits, and exit
 
 ## Getting started
 
-1. Build `build/potatodc.cdi` (see [Building](#building)), or use one you were
-   given.
-2. Put the VMU programs you want to play **on the disc** (see Building), or on
+1. Build `build/potatodc.cdi` (see [Building](#building)), or use a pre-built disc image.
+2. Place the VMU programs you want to play **on the disc** (see [Building](#building)), or on
    an **SD card** if your Dreamcast has an SD card adapter.
-3. Burn the image or load it with your usual loader (GDEMU, MODE, ...), then
-   start it.
-4. After the splash screen, choose a device (`/cd` for the disc, `/sd` for the
-   SD card), open folders with A and start a program with A.
+3. Burn the image or launch it with your preferred loader (GDEMU, MODE, etc.).
+4. After the splash screen, select a storage device (`/cd` for the disc, `/sd` for the
+   SD card), open folders with A, and launch a program with A.
 
 ## Controls
 
@@ -46,10 +44,10 @@ VMU emulator for the PC, rewritten to run on the Dreamcast.
 
 | Button | Action |
 |---|---|
-| D-pad / stick up, down | Move in the list |
+| D-pad / stick up, down | Navigate the list |
 | D-pad / stick left, right | Page up / down |
-| A | Open a folder / start a program |
-| B | Back to the parent folder |
+| A | Open folder / launch program |
+| B | Return to parent folder |
 | START | Menu |
 
 **Playing**
@@ -62,118 +60,118 @@ VMU emulator for the PC, rewritten to run on the Dreamcast.
 | Y | MODE |
 | START | Menu (the program pauses) |
 
-L and R are not used.
+L and R are not used during gameplay.
 
 **Menu (START)**
 
 | Item | What it does |
 |---|---|
-| Sound | Turns the VMU sound on or off (A or left/right) |
-| VMU | Which VMU saves and copies go to: Auto (the one that has the save, else the first one found) or A1, A2, B1 ... D2; A or left/right changes it |
-| BIOS | Which VMU BIOS runs the programs: Built-in/HLE (PotatoDC's own) or one of the `VMU_BIOS.BIN` files found ("Sega /cd", "Sega /cd/BIOS" ...); A or left/right changes it, used from the next program start or Reset |
-| Copy to VMU | Copies the program you are playing, or the one selected in the list, to a real VMU |
-| Reset | Restarts the program you are playing (its progress is saved first) |
-| Stop | Stops the program and goes back to the list (not on one-program discs) |
-| Credits | Who made PotatoDC (and the theme) |
-| Exit | Leaves PotatoDC |
+| Sound | Toggles VMU sound on or off (A or Left/Right) |
+| VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
+| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected `VMU_BIOS.BIN` dump ("Sega /cd", "Sega /cd/BIOS", etc.); press A or Left/Right to change (applies on next program launch or Reset) |
+| Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
+| Reset | Restarts the currently running program (progress is saved first) |
+| Stop | Stops the program and returns to the file browser (unavailable on single-program discs) |
+| Credits | Displays PotatoDC and theme credits |
+| Exit | Exits PotatoDC |
 
-In the menu, choose with up/down and press A; B or START closes it. Any
-controller can be used, and the help bar at the bottom of the screen always
-shows the buttons that work.
+In the menu, navigate with Up/Down and press A; B or START closes it. Any
+connected controller can be used, and the help bar at the bottom of the screen always
+shows active buttons.
 
 ## Copying a program to a real VMU
 
-Press START and choose **Copy to VMU**: it copies the program you are
-playing, or the one selected in the list, to the VMU chosen with **VMU** in
-the same menu (Auto: the first one found). PotatoDC checks it before writing
+Press START and choose **Copy to VMU**: this copies the currently running
+program, or the file selected in the browser, to the VMU chosen with **VMU** in
+the same menu (defaults to Auto: the first one found). PotatoDC validates the target card before writing
 anything: that it is formatted,
-that there is room, and that it doesn't already hold another game (a VMU
+that there is enough free space, and that it doesn't already hold another game (a VMU
 holds only one game at a time). Press A to write or B to cancel. The screen
-shows the progress, the file is checked after writing, and a short beep tells
-you it's done (two rising notes) or that it failed (one low note).
+shows the progress bar, the written data is verified, and a short chime indicates
+it is done (two rising notes) or that it failed (one low note).
 
-Then start the game on the VMU itself, from its game mode. If you copy the
-program you are playing, your progress is copied with it.
+You can then start the game on the VMU itself, from its game mode. If you copy the
+currently running program, your progress is copied with it.
 
 ## Game saves
 
 Games that save (high scores, progress...) write into their own file. When you
-play them in PotatoDC, those changes are kept on a real VMU as a small file
-named "PotatoDC save", with the game's name and a potato icon. You can see it,
-copy it or delete it in the Dreamcast's memory card screen like any save.
+play them in PotatoDC, those changes are kept on a real VMU as a compact file
+named "PotatoDC save", with the game's title and a potato icon. You can view it,
+copy it, or delete it in the Dreamcast's memory card manager like any normal save.
 
-- The save is written a moment after the game saves, and when you leave the
+- The save is written shortly after the game saves, as well as when leaving the
   game.
-- Next time you start the same program, its save is loaded from any VMU.
-- **VMU** in the START menu chooses where saves go: Auto (the VMU that already
-  has the save, else the first one found) or one VMU, A1 ... D2, which is then
-  the only one used. The choice resets when PotatoDC restarts.
-- The play screen shows what happened: "Save: loaded", "Save: saved", or
-  "Save: no VMU" (then nothing is kept).
+- The next time you start the same program, its save is automatically loaded from any VMU.
+- **VMU** in the START menu selects where saves go: Auto (the VMU that already
+  has the save, else the first one found) or a specific slot (A1 ... D2), which is then
+  the only one used. This setting resets when PotatoDC restarts.
+- The gameplay screen shows save status: "Save: loaded", "Save: saved", or
+  "Save: no VMU" (in which case nothing is saved).
 
 ## Using an official VMU BIOS (optional)
 
-PotatoDC doesn't need Sega's BIOS: it has its own replacement, which behaves
-the same for all the programs tested. If you have a dump of a VMU BIOS
-(64 KB), name it `VMU_BIOS.BIN` and put it at the root of the disc or SD card,
-or in a `BIOS` folder there, or build it in with `make BIOS=dump.bin`
-(one-program discs only use a built-in one). Several can be there (e.g. a US
-one at the root and a Japanese one in `BIOS`): the first one found is used,
+PotatoDC does not require Sega's official BIOS: it includes a custom replacement that behaves
+identically across all tested programs. If you have a 64 KB dump of an official VMU BIOS,
+rename it to `VMU_BIOS.BIN` and place it at the root of the disc or SD card,
+or inside a `BIOS` folder there, or embed it at build time with `make BIOS=dump.bin`
+(single-program discs only use an embedded BIOS). Multiple dumps can be placed there (e.g. a US
+BIOS at the root and a Japanese one in `BIOS`): the first one found is used by default,
 and **BIOS** in the START menu switches between them and the built-in one.
 No BIOS is included with PotatoDC.
 
 ## Using your own theme without rebuilding
 
-Make a folder named `THEME` at the root of the disc or of the SD card, and
-put the theme files you want to change in it, as PNG (or PVR) images:
-`BKGND.PNG` (640x480), `MENU.PNG` and `CREDITS.PNG` (optional, the list's
-and the credits' own backgrounds),
-`FONT.PNG` (512x512), button pictures (`BTN_A.PNG`, ..., 32x32),
+Create a folder named `THEME` at the root of the disc or SD card, and
+place any theme files you want to customize inside, as PNG (or PVR) images:
+`BKGND.PNG` (640x480), `MENU.PNG` and `CREDITS.PNG` (optional distinct backgrounds for the file browser
+and the credits screens),
+`FONT.PNG` (512x512), button icons (`BTN_A.PNG`, ..., 32x32),
 `SPLASH.PNG`, and optionally `THEME.INI` (layout and colours) and
-`CREDITS.TXT`. Each file replaces the one built into PotatoDC; the others stay
-as they are. The SD card wins over the disc. One-program discs only use their
-built-in theme. See [themes/README.md](themes/README.md) for the details.
+`CREDITS.TXT`. Each file replaces the corresponding asset built into PotatoDC; all other assets retain
+their defaults. The SD card takes precedence over the disc. Single-program discs only use their
+built-in theme. See [themes/README.md](themes/README.md) for full details.
 
 ## One PotatoDC for a whole compilation (Ginsu discs)
 
-On a disc with a Ginsu menu (like the DreamAgain Intro Collection), PotatoDC
-can be copied once per VMU program, each copy named after its program. When
-the menu starts `\VMU\PNA.BIN`, PotatoDC looks next to itself for
+On a disc with a Ginsu menu (such as the DreamAgain Intro Collection), PotatoDC
+can be copied once per VMU program, with each executable named after its program. When
+the menu starts `\VMU\PNA.BIN`, PotatoDC looks in the same folder for
 `PNA.VMS` (with `PNA.VMI`), then `PNA.DCI`, then `PNA.VMU`, and plays it
-straight away. The program doesn't have to be built in, so a single
+immediately. The program doesn't have to be embedded, so a single
 `POTATODC.BIN` serves every VMU program on the disc. Build it once with the
 menu disc's GinBoot (see [docs/TECHNICAL.md](docs/TECHNICAL.md)), so that
-leaving the program returns to the menu.
+exiting the program returns cleanly to the menu.
 
 ## Leaving PotatoDC
 
-Choose **Exit** in the START menu. PotatoDC returns to the Dreamcast's menu,
-or to dcload when started from a PC. On the DreamAgain Intro Collection disc it returns to the
+Choose **Exit** in the START menu. PotatoDC returns to the Dreamcast dashboard,
+or to dcload when launched from a PC. On the DreamAgain Intro Collection disc, it returns to the
 collection's menu.
 
 ## Building
 
-You need [KallistiOS](https://github.com/KallistiOS/KallistiOS) (KOS), with its
+Building requires [KallistiOS](https://github.com/KallistiOS/KallistiOS) (KOS), along with its
 ports (libpng, zlib). On Windows, DreamSDK provides a ready-to-use KallistiOS
-environment. From the KallistiOS shell, at the root of this folder:
+environment. From the KallistiOS shell, at the repository root:
 
 ```
-make cdi                              # build/potatodc.cdi (with your samples/ folder on the disc, if you made one)
-make cdi CD_DIR=path/to/my/vmu/files  # with another folder of VMU programs on the disc
-make VMS=path/to/game.VMS cdi         # a one-program disc: that program starts at once
-make THEME=themes/mytheme cdi         # another theme
+make cdi                              # build/potatodc.cdi (includes samples/ on the disc, if present)
+make cdi CD_DIR=path/to/my/vmu/files  # includes another folder of VMU programs on the disc
+make VMS=path/to/game.VMS cdi         # a single-program autoboot disc: boots directly into that game
+make THEME=themes/mytheme cdi         # builds with another theme
 make clean
 ```
 
-More options (official BIOS, test builds, the Intro Collection exit) and
-everything about how PotatoDC works are in
+More options (official BIOS embedding, test builds, the Intro Collection exit) and
+full details on how PotatoDC works are in
 [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## Status
 
 PotatoDC runs in the Flycast and Demul emulators, and its BIOS replacement
-gives the same results as Sega's BIOS (US, Japanese and a 1999 prototype) on
-127 VMU programs. It has not been tested much on a real Dreamcast yet: please
+gives identical results to Sega's official BIOS dumps (US, Japanese, and a 1999 prototype) on
+127 VMU programs. Testing on real Dreamcast hardware is ongoing: please
 report what works and what doesn't.
 
 ## Credits and license
@@ -184,4 +182,4 @@ report what works and what doesn't.
 - **KallistiOS**: the Dreamcast development library PotatoDC is built on.
 - The default theme uses the graphics of the DreamAgain Intro Collection menu.
 
-PotatoDC is released under the MIT License, see [LICENSE](LICENSE).
+PotatoDC is released under the MIT License; see [LICENSE](LICENSE).

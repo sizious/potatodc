@@ -34,6 +34,7 @@
 #include "platform.h"
 #include "theme.h"
 #include "save.h"
+#include "version.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -1894,7 +1895,7 @@ static void add_credit(const char *s, int cols)
 static void build_credits(int cols)
 {
     static const char *const base[] = {
-        "PotatoDC - VMU Emulator",
+        "PotatoDC",                         /* + " Ver. YYYYMMDD", see below */
         "A DreamPotato rewrite for the Sega Dreamcast",
         "",
         "C port and Dreamcast version:",
@@ -1918,7 +1919,12 @@ static void build_credits(int cols)
         return;
     g_credits_cols = cols;
     g_ncredits = 0;
-    for (i = 0; base[i]; i++)
+    {
+        char title[32];
+        snprintf(title, sizeof title, "%s %s", base[0], potato_version());
+        add_credit(title, cols);
+    }
+    for (i = 1; base[i]; i++)
         add_credit(base[i], cols);
     if (t)
     {
@@ -2389,7 +2395,7 @@ int main(int argc, char **argv)
     if (g_stream != SND_STREAM_INVALID)
         snd_stream_start(g_stream, AUDIO_RATE, 0);
 
-    printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast\n");
+    printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast (%s)\n", potato_version());
     g_standalone = find_embedded(&g_cur) || find_external(&g_cur);
     if (g_standalone)
     {

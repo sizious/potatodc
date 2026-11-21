@@ -37,7 +37,7 @@
 
 B       = build
 TARGET  = $(B)/potatodc.elf
-OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/save.o $(B)/dc/exitgo.o \
+OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/save.o $(B)/dc/exitgo.o $(B)/dc/version.o \
           $(B)/core/vmu.o $(B)/core/vmu_hle.o $(B)/core/vmu_dci.o $(B)/core/vmu_image.o $(B)/romdisk.o
 ROMDISK = $(B)/romdisk
 
@@ -86,6 +86,9 @@ include $(KOS_BASE)/Makefile.rules
 $(B)/%.o: src/%.c
 	@mkdir -p $(dir $@)
 	kos-cc $(CFLAGS) $(CPPFLAGS) -c $< -o $@
+
+# version.c holds the build date ("Ver. YYYYMMDD"): compiled on every build
+$(B)/dc/version.o: FORCE
 
 $(B)/%.o: src/%.s
 	@mkdir -p $(dir $@)
