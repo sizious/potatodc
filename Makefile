@@ -42,7 +42,7 @@ OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/save.o $(B)/
 ROMDISK = $(B)/romdisk
 
 ifdef GINBOOT
-OBJS += $(B)/ginboot.o
+OBJS += $(B)/ginboot.o $(B)/ginboot_name.o
 KOS_CFLAGS += -DHAVE_GINBOOT
 endif
 ifdef AUTOCOPY
@@ -128,6 +128,12 @@ $(B)/ginboot.o: FORCE
 	@mkdir -p $(B)
 	python3 tools/ginboot_inv.py "$(GINBOOT)" $(B)/ginboot.inv
 	$(KOS_BASE)/utils/bin2o/bin2o $(B)/ginboot.inv ginboot_inv $@
+
+# Its file name, for the About screen ("Exit program: 1ST_READ.BIN")
+$(B)/ginboot_name.o: FORCE
+	@mkdir -p $(B)
+	printf 'const char ginboot_name[] = "%s";\n' "$(notdir $(GINBOOT))" > $(B)/ginboot_name.c
+	kos-cc -c $(B)/ginboot_name.c -o $@
 
 # ---------------------------------------------------------------- outputs --
 

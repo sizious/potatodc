@@ -165,6 +165,8 @@ static void layout_defaults(theme_layout *t)
     t->help_icon = 32; t->help_gap = 16;
     t->version.x = 16; t->version.y = 456; t->version.size = 12;
     t->version.cols = 20; t->version.lines = 1; t->version.row_h = 12;
+    t->about_status.x = 32; t->about_status.y = 400; t->about_status.size = 12;
+    t->about_status.cols = 40; t->about_status.lines = 0; t->about_status.row_h = 16;
 }
 
 /* The play screen's boxes: the keys not set take [description] / [info] */
@@ -287,6 +289,7 @@ static void load_ini(const char *path)
         }
         else if (!strcmp(sect, "copy"))        set_box(&g_theme.copy, k, n);
         else if (!strcmp(sect, "version"))     set_box(&g_theme.version, k, n);
+        else if (!strcmp(sect, "about_status")) set_box(&g_theme.about_status, k, n);
         else if (!strcmp(sect, "popup"))
         {
             /* the box: x, y, width, height; its text: text_x, text_y, cols, lines, size, row_height */

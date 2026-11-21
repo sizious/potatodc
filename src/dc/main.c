@@ -2077,22 +2077,43 @@ static int credits_version_fixed(void)
     return g_panels && g_theme.credits_ver_x >= 0;
 }
 
+/* How this PotatoDC was built, for the About screen: the embedded program
+   (standalone mode) and the exit routine (GinBoot), names marked. Returns
+   the number of lines (0 to 2). */
+#ifdef HAVE_GINBOOT
+extern const char ginboot_name[];           /* build/ginboot_name.c, see the Makefile */
+#endif
+static int about_status(char s[2][LINE_BUF])
+{
+    int n = 0;
+    if (g_standalone)
+        snprintf(s[n++], LINE_BUF, "Standalone rom: \001%s\001", g_cur.name);
+#ifdef HAVE_GINBOOT
+    snprintf(s[n++], LINE_BUF, "Exit program: \001%s\001", ginboot_name);   /* back to the disc's menu */
+#endif
+    return n;
+}
+
+/* The theme puts those lines at a fixed place ([about_status] lines > 0),
+   instead of in the credits */
+static int about_status_fixed(void)
+{
+    return g_panels && g_theme.about_status.lines > 0;
+}
+
 static void build_credits(int cols)
 {
     static const char *const base[] = {
         "PotatoDC",                         /* + " Ver. YYYYMMDD", see below */
-        "A DreamPotato rewrite for the Sega Dreamcast",
+        "A Visual Memory Unit (VMU) emulator for the Sega Dreamcast released under the MIT license.",
         "",
-        "C port and Dreamcast version:",
-        "  SiZiOUS",
+        "C core rewrite and Dreamcast port by SiZiOUS (sizious.com).",
         "",
-        "Emulator core based on DreamPotato",
-        "  by Rikki Gibson (MIT License)",
+        "Emulator core based on DreamPotato by Rikki Gibson (rikkigibson.github.io).",
         "",
-        "VMU BIOS disassembly:",
-        "  gyrovorbis (Falco Girgis)",
+        "Based on ElysianVMU, libevmu and VMU BIOS disassembly by Falco Girgis (falcogirgis.net).",
         "",
-        "Built with KallistiOS",
+        "Built with KallistiOS (cadcdev.sf.net/softprj/kos)",
         NULL
     };
     const char *t = theme_credits();
@@ -2111,19 +2132,28 @@ static void build_credits(int cols)
         add_credit(title, cols);
     }
     add_credit(base[1], cols);
-    if (g_standalone)                       /* one-program disc: how it was built */
+    if (!about_status_fixed())              /* else drawn apart, see panel_credits() */
     {
-        add_credit("", cols);
-        add_credit("Standalone mode", cols);
-#ifdef HAVE_GINBOOT
-        add_credit("Exit routine enabled", cols);   /* back to the disc's menu */
-#endif
+        char s[2][LINE_BUF];
+        int k, n = about_status(s);
+        if (n)
+            add_credit("", cols);
+        for (k = 0; k < n; k++)
+        {
+            char plain[LINE_BUF];
+            strip_marks(plain, sizeof plain, s[k]);
+            add_credit(plain, cols);
+        }
     }
     for (i = 2; base[i]; i++)
         add_credit(base[i], cols);
-    if (t)
+    if (t)                                  /* the theme's ABOUT.TXT, under a rule */
     {
         char line[160];
+        memset(line, '-', (size_t)cols);
+        line[cols] = 0;
+        add_credit("", cols);
+        add_credit(line, cols);
         add_credit("", cols);
         while (*t)
         {
@@ -2135,8 +2165,6 @@ static void build_credits(int cols)
             if (*t == '\n') t++;
         }
     }
-    add_credit("", cols);
-    add_credit("Released under the MIT License.", cols);
 }
 
 /*
@@ -2446,6 +2474,13 @@ static void panel_credits(void)
     {
         snprintf(ver, sizeof ver, "PotatoDC %s", potato_version());
         txt_argb(g_theme.credits_ver_x, g_theme.credits_ver_y, g_theme.credits_ver_size, g_theme.highlight, ver);
+    }
+    if (about_status_fixed())               /* [about_status]: standalone, exit routine */
+    {
+        char s[2][LINE_BUF];
+        int k, n = about_status(s);
+        for (k = 0; k < n && k < g_theme.about_status.lines; k++)
+            txt_box(&g_theme.about_status, k, g_theme.text, s[k]);
     }
     if (g_theme.credits_help)
         help_bar(help, 2);
