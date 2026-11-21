@@ -2177,9 +2177,13 @@ static int credits_rows(void)
 static void panel_menu(void)
 {
     static const help_item help[] = {
-        { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "OK" }, { ICON_B, "B", "Back" } };
+        { ICON_DPAD_UD, "Pad", "Select" }, { ICON_A, "A", "OK" }, { ICON_B, "B", "Back" },
+        { ICON_DPAD_LR, "Left/Right", "Choose" } };
     const theme_box *l = &g_theme.list;
     int items[MENU_MAX], n = menu_items(items), i;
+    int sel = items[g_menu_sel < n ? g_menu_sel : 0];
+    /* items whose value changes with left/right: show it in the help bar */
+    int choose = sel == MENU_SOUND || sel == MENU_VMU || (sel == MENU_BIOS && g_nbios);
     char hint[160];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
@@ -2199,7 +2203,7 @@ static void panel_menu(void)
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
     panel_description(hint, g_theme.desc.lines);
     panel_sound_exit(&g_theme.info, 1);
-    help_bar(help, 3);
+    help_bar(help, choose ? 4 : 3);
 }
 
 static void panel_credits(void)
@@ -2244,7 +2248,11 @@ static void draw_menu_text(void)
         for (k = 0; k < m; k++)
             txt_line(12 + k, LIGHT, lines[k]);
     }
-    txt_line(15, GREY, "D-pad: select  A: OK  B: back");
+    {
+        int sel = items[g_menu_sel < n ? g_menu_sel : 0];
+        txt_line(15, GREY, sel == MENU_SOUND || sel == MENU_VMU || (sel == MENU_BIOS && g_nbios)
+                 ? "Up/Down: select  A: OK  B: back  Left/Right: choose" : "D-pad: select  A: OK  B: back");
+    }
     txt_upload();
 }
 
