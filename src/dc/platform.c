@@ -79,12 +79,12 @@ int storage_has_dcload(void)
 /* Ginsu launch context                                                    */
 /* ---------------------------------------------------------------------- */
 /*
- * When a Ginsu menu (Manifest) starts a program, GINXFER.BIN searches the
- * loaded binary for a GINSU_COMMAND_XFER block (Katana's ginsu.h: 0x2000
- * bytes starting with 'GINS', version 1, verify $3AC59E76, size $2000) and
- * copies the launch context into it: the command line (Ginsu.Command, the
- * program's own path, e.g. "\VMU_001\PNA.BIN") and the working directory.
- * PotatoDC carries an empty one; it stays empty when nothing filled it.
+ * When a Ginsu menu launcher (Manifest) starts a program, GINXFER.BIN parses the
+ * loaded binary for a GINSU_COMMAND_XFER structure (Katana's ginsu.h: 0x2000
+ * bytes beginning with 'GINS', version 1, verify $3AC59E76, size $2000) and
+ * writes the launch context into it: command line arguments (Ginsu.Command, the
+ * target executable path, e.g. "\VMU_001\PNA.BIN") and base path.
+ * PotatoDC embeds an empty structure which remains zeroed unless populated by Ginsu.
  */
 typedef struct
 {
@@ -111,8 +111,9 @@ int ginsu_self_path(char *out, size_t size)
     size_t i, n = 0;
     const volatile char *s = g_ginsu_context.cmdline;
 
-    /* (the header is not compared: its value would then also sit in the
-       code's literal pool, a second "SNIG" GINXFER could mistake for ours) */
+    /* (The header signature is omitted from comparison logic to prevent the
+       literal value from appearing in the literal pool, which GINXFER could
+       mistakenly identify as our context block) */
     if (g_ginsu_context.version != 1 || g_ginsu_context.verify != 0x3AC59E76u
         || g_ginsu_context.size != 0x2000 || !s[0])
         return 0;
@@ -134,11 +135,11 @@ int ginsu_self_path(char *out, size_t size)
 
 #ifdef HAVE_GINBOOT
 /*
- * The image is stored with every bit inverted (ginboot.o, built by the
- * Makefile). GinBoot holds a Ginsu context, a 0x2000-byte block starting
- * with "SNIG"; when Manifest starts PotatoDC, GINXFER.BIN searches the whole
- * loaded binary for such a block and overwrites it. A plain copy would be
- * damaged before PotatoDC even runs (see the exit loader README).
+ * The GinBoot binary is stored with all bits inverted (ginboot.o, created by Makefile).
+ * GinBoot contains a Ginsu context block of 0x2000 bytes starting with "SNIG";
+ * when Manifest executes PotatoDC, GINXFER.BIN searches the loaded binary for
+ * such a block and overwrites it. Storing it plain would result in corruption before
+ * PotatoDC begins executing (see exit loader documentation).
  */
 extern const uint32_t ginboot_inv[], ginboot_inv_end[];
 extern const uint32_t exitgo_start[], exitgo_end[];

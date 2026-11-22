@@ -1,17 +1,16 @@
 /*
- * vmu.c - LC86K87 CPU, memory map, SFRs, timers, interrupts.
+ * vmu.c - Sanyo LC86K87 CPU core, memory mapping, SFRs, timers, interrupts.
  *
  * C port of DreamPotato.Core (Cpu.cs, Memory.cs, SpecialFunctionRegisters.cs,
  * Interrupts.cs, Display.cs, Audio.cs) (C) 2025 Rikki Gibson, MIT License.
  *
- * Differences from DreamPotato, on purpose:
- *  - time is counted in 32768 Hz quartz ticks with integer phase
- *    accumulators instead of 100 ns .NET ticks (no 64-bit maths on SH-4);
- *  - audio is a fixed-point box filter over the T1 pulse instead of doubles;
- *  - T0H/T1H in 16-bit mode only overflow when they were actually
- *    incremented (DreamPotato re-triggers when the reload value is 0, and
- *    T1H keys off the sticky T1LOVF flag);
- *  - no serial port, Maple bus or debugger.
+ * Intentional architectural differences from DreamPotato:
+ *  - Time is tracked directly in 32,768 Hz quartz ticks using integer phase
+ *    accumulators rather than 100 ns .NET ticks (avoiding 64-bit math on SH-4);
+ *  - Audio synthesis uses a fixed-point box filter over the T1 pulse rather than floating-point math;
+ *  - T0H/T1H in 16-bit mode only trigger overflow handling when actually incremented
+ *    (DreamPotato re-triggers when reload value is 0, and T1H keys off sticky T1LOVF);
+ *  - Omit serial port emulation, Maple bus, and debugger stubs.
  */
 #include "vmu.h"
 
@@ -1038,15 +1037,15 @@ vmue_u32 vmue_step(vmue_state *vmu)
 
     if (vmu->bank == VMUE_BANK_ROM && vmu->rom != 0 && vmu->pc == 0x1F0 && !vmu->bios_menu)
     {
-        /* EXIT_EX with the real BIOS: it would go back to its own menu (clock
-           mode); stop here as with the stand-ins, the player decides. */
+        /* EXIT_EX with an official BIOS: normally returns to its own system menu (clock
+           mode); stop here as with HLE routines, allowing the frontend to handle exit. */
         vmu->status = VMUE_EXITED;
         return 1;
     }
     if (vmu->bank == VMUE_BANK_ROM && vmu->rom == 0)
     {
-        /* Program called into the BIOS: run our stand-in. No interrupts are
-           taken while "inside the BIOS"; the stand-ins return to flash. */
+        /* Program invoked the BIOS: execute native HLE routine. Interrupts are
+           inhibited while executing HLE routines; execution returns directly to flash. */
         cycles = vmue_hle_call(vmu);
         tick_cpu_timers(vmu, cycles);
         request_level_interrupts(vmu);
@@ -1146,7 +1145,7 @@ void vmue_init(vmue_state *vmu, const vmue_u8 *rom_or_null)
     vmue_reset(vmu);
 }
 
-/* State the BIOS leaves behind when it starts a game (HardwareInit + GameModeLaunch). */
+/* Hardware state configured by the BIOS when launching a game (HardwareInit + GameModeLaunch). */
 static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
 {
     vmue_u32 blocks = (size + 511) / 512;

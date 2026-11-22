@@ -4,15 +4,15 @@
 #include <stdint.h>
 
 /*
- * A theme is a folder (built into the romdisk as /rd/THEME, or a THEME
- * folder on the SD card, disc or PC in normal mode) holding:
- *   MAIN.PVR    background          FONT.PVR    bitmap font atlas
- *   MENU.PVR    background of the list, menu, credits and copy screens
- *               (optional: MAIN is then only the play screen's)
- *   ABOUT.PVR   background of the About screen (optional: MENU, or MAIN)
- *   BTN_*.PVR   button icons        THEME.INI   layout and colours
- *   SPLASH.PVR  splash screen (normal mode)
- *   ABOUT.TXT   lines added to the About screen (credits)
+ * A theme resides in a directory (embedded in romdisk as /rd/THEME, or provided
+ * via a THEME folder on an SD card, optical disc, or host PC in normal mode):
+ *   MAIN.PVR    Main background image       FONT.PVR    Bitmap font atlas
+ *   MENU.PVR    Background for list, menu, credits, and copy screens
+ *               (optional: MAIN is then used exclusively for gameplay)
+ *   ABOUT.PVR   Background for About screen (optional: falls back to MENU or MAIN)
+ *   BTN_*.PVR   Button icons                THEME.INI   Layout and color definitions
+ *   SPLASH.PVR  Splash screen (normal mode)
+ *   ABOUT.TXT   Additional text appended to About screen credits
  * See themes/README.md.
  */
 

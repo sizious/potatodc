@@ -1,20 +1,21 @@
 /*
- * save.c - keep game saves on a real VMU.
+ * save.c - Manages game saves on physical VMUs.
  *
- * A VMU game saves into its own file, in flash (FM_WRT_EX, or the BIOS's
- * flash writes). PotatoDC keeps those changes in a normal VMU data file:
+ * VMU games write save data into flash memory (via FM_WRT_EX or direct BIOS
+ * routines). PotatoDC preserves these modifications within standard VMU data files:
  *
- *   name      PDC + 8 hex digits of the CRC-32 of the original program file,
- *             so every program has its own save, on any memory card
- *   header    "PotatoDC save", the program's description, a potato icon:
- *             the Dreamcast's memory card screen shows it like any save
- *   payload   "PDCS", version, page count, CRC-32 and size of the original
- *             file, then each changed 128-byte page: u16 index + 128 bytes
+ *   Filename:   PDC + 8-digit hexadecimal CRC-32 of the original program file,
+ *               ensuring unique save files per game across any memory card.
+ *   Header:     "PotatoDC save", game description, and potato icon; displays
+ *               like a standard save file in the Dreamcast memory card manager.
+ *   Payload:    'PDCS' header, version, page count, CRC-32 and file size of the
+ *               original program file, followed by each modified 128-byte page: u16 index + 128 bytes.
  *
- * A save is written 2 s after the game's last flash write (a real VMU saves at
- * once; waiting avoids one write per page), and when the program stops or
- * PotatoDC exits. When a program starts, the memory cards (A1 ... D2) are
- * searched for its save; it is applied only if CRC and size match.
+ * Saves are committed 2 s after the last flash write (a real VMU saves
+ * everything at once; waiting avoids one write per page), and when the program
+ * stops or PotatoDC exits. When launching
+ * a program, all memory cards (A1..D2) are scanned for matching save data; saves are applied
+ * only if both CRC and file size match.
  */
 #include <kos.h>
 #include <dc/vmufs.h>
@@ -66,8 +67,8 @@ void save_set_card(int c)        { g_card = c >= 0 && c <= 8 ? c : 0; }
 int  save_get_card(void)         { return g_card; }
 const char *save_card_name(int c) { return g_card_names[c >= 0 && c <= 8 ? c : 0]; }
 
-/* Memory card i (0..7 = A1 .. D2), or NULL if there is none there, or if
-   another VMU is chosen in the menu */
+/* Memory card i (0..7 = A1..D2), or NULL if absent or if another
+   VMU slot is selected in the menu */
 static maple_device_t *card(int i, char where[3])
 {
     maple_device_t *d;

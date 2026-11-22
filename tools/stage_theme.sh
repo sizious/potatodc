@@ -1,18 +1,18 @@
 #!/bin/sh
 # stage_theme.sh THEME_DIR OUT_DIR [MAIN_FILE] [FONT_FILE]
 #
-# Copies a PotatoDC theme folder into OUT_DIR (the romdisk's THEME folder);
-# its subfolders (src/, for the PSDs and other sources) are not read:
-#   THEME.INI          copied
-#   ABOUT.TXT          copied (lines added to the About screen)
-#   NAME.PVR           copied (name upper-cased)
-#   NAME.png           converted by png2pvr.py: MAIN / MENU / ABOUT / SPLASH -> bg,
-#                      FONT -> font, anything else (BTN_*, CURSOR, ARROW_*) -> icon
-#   BKGND.png / .PVR   staged as MAIN (Manifest's name for it)
-#   VMUICON.bmp        converted by bmp2vmu.py to VMUICON.BIN (48x32, shown on the
-#                      real VMUs while no program runs); a ready VMUICON.BIN is copied
-#   TEMPLATE*, README*, other files: skipped
-# MAIN_FILE / FONT_FILE (.png or .PVR), when given, replace the folder's.
+# Stages a PotatoDC theme directory into OUT_DIR (embedded romdisk THEME directory);
+# internal source folders (src/, for PSDs and project assets) are skipped:
+#   THEME.INI          Copied directly
+#   ABOUT.TXT          Copied directly (credits text)
+#   NAME.PVR           Copied directly (uppercased)
+#   NAME.png           Converted via png2pvr.py: MAIN / MENU / ABOUT / SPLASH -> bg,
+#                      FONT -> font, all others (BTN_*, CURSOR, ARROW_*) -> icon
+#   BKGND.png / .PVR   Staged as MAIN (Manifest naming compatibility)
+#   VMUICON.bmp        Converted via bmp2vmu.py to VMUICON.BIN (48x32 icon for
+#                      connected VMUs when idle); existing VMUICON.BIN copied directly
+#   TEMPLATE*, README*, other files: Skipped
+# MAIN_FILE / FONT_FILE (.png or .PVR), if supplied, override the directory assets.
 here=$(dirname "$0")
 theme=$1; out=$2; main=$3; font=$4
 mkdir -p "$out" || exit 1

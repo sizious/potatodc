@@ -1,4 +1,4 @@
-/* hostdci.h - PC tools: turn a .DCI or .VMU file just read into VMS bytes, in place. */
+/* hostdci.h - PC tools helper: converts .DCI or .VMU files into VMS format in place. */
 #ifndef HOSTDCI_H
 #define HOSTDCI_H
 
@@ -7,8 +7,8 @@
 #include <string.h>
 #include "../src/core/vmu.h"
 
-/* If name ends in .dci / .vmu, decode buf (size bytes) in place; returns the new size,
-   or the old one for any other file, or 0 if the DCI is broken. */
+/* If filename ends in .dci or .vmu, decodes buf (size bytes) in place; returns new size,
+   the original size for other formats, or 0 if parsing fails. */
 static vmue_u32 host_dci_to_vms(const char *name, vmue_u8 *buf, vmue_u32 size)
 {
     size_t n = strlen(name);

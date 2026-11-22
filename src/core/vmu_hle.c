@@ -1,24 +1,24 @@
 /*
- * vmu_hle.c - stand-ins for the VMU BIOS calls, so no Sega ROM is needed.
+ * vmu_hle.c - High-level emulation (HLE) routines for VMU BIOS service calls.
  *
- * A program calls the BIOS with "not1 ext,0 / jmpf $01x0" from its own copy
- * of the call table in flash. The BIOS does the work, flips EXT.0 back and
- * jumps to the instruction after the program's jmpf (normally a RET).
- * These functions do the same work in C, written from the published
- * descriptions of the calls (Sega VMU docs, Marcus Comstedt's notes and the
- * annotated disassembly in gyrovorbis/vmu-bios-disassembly). No BIOS code
- * is included.
+ * A program invokes the BIOS using "not1 ext,0 / jmpf $01x0" through its local
+ * copy of the vector jump table in flash. The BIOS performs the requested action,
+ * restores EXT.0, and jumps to the return address following the jmpf (typically a RET).
+ * The routines below reproduce this functionality natively in C, implemented from
+ * documented specifications (Sega VMU documentation, Marcus Comstedt's technical notes,
+ * and the annotated disassembly in gyrovorbis/vmu-bios-disassembly). No proprietary BIOS
+ * code is included.
  *
- *  $0100 FM_WRT_EX   write 128 bytes from RAM $80-$FF to flash
- *  $0108 FM_WRTA_EX  same
- *  $0110 FM_VRF_EX   compare flash with RAM $80-$FF
- *  $0120 FM_PRD_EX   read flash into RAM $80-$FF
- *  $0130 TIMER_EX    base timer interrupt: clock update
- *  $0140 SLEEP_EX    LCD off until SLEEP is pressed
- *  $01F0 EXIT_EX     leave the program (MODE)
+ *  $0100 FM_WRT_EX   Write 128 bytes from RAM $80-$FF to flash
+ *  $0108 FM_WRTA_EX  Same as above
+ *  $0110 FM_VRF_EX   Verify flash against RAM $80-$FF
+ *  $0120 FM_PRD_EX   Read flash into RAM $80-$FF
+ *  $0130 TIMER_EX    Base timer interrupt service: calendar / clock update
+ *  $0140 SLEEP_EX    Power down LCD until SLEEP button event
+ *  $01F0 EXIT_EX     Terminate program execution (MODE button)
  *
- * Parameters are in the current RAM bank (bank 1 for programs):
- * $7D flash bank, $7E address high, $7F address low.
+ * Parameters are passed via the current RAM bank (bank 1 for user programs):
+ * $7D flash bank, $7E high address byte, $7F low address byte.
  */
 #include "vmu.h"
 
@@ -69,10 +69,10 @@ static void flash_icon_off(vmue_state *vmu)
 }
 
 /*
- * FM_WRT_EX (FmWrtExGuard + FlashWritePage): a game may only write its own
- * file. Refused (ACC = $FF, nothing written) unless FmBank = 0 and
- * FmAddrHi <= 2 * GameLastBlock + 1; the BIOS also refuses GameLastBlock 0
- * (a one-block game) and >= 128. FmAddrLo is rounded down to a 128-byte page.
+ * FM_WRT_EX (FmWrtExGuard + FlashWritePage): a game may only write within its own
+ * allocated flash space. The call is rejected (ACC = $FF, no flash write) unless
+ * FmBank == 0 and FmAddrHi <= 2 * GameLastBlock + 1; the BIOS also rejects
+ * GameLastBlock == 0 (single-block game) and >= 128. FmAddrLo is aligned to a 128-byte page boundary.
  */
 static void fm_write(vmue_state *vmu)
 {
@@ -198,11 +198,12 @@ void vmue_hle_clock_tick(vmue_state *vmu)
 }
 
 /*
- * BaseTimerIsr, what TIMER_EX runs: interrupt 1 counts FastTicks (only while
- * FastTickDisabled is 0, otherwise its flag is left set); interrupt 0 (every
- * half second) ticks the clock, forgets the buttons once none is held, checks
- * the battery (P7.1; our P7 always says "OK") and counts IdleTicks and
- * HalfSecTicks. ACC, B, C and the caller's PSW are preserved.
+ * BaseTimerIsr, called by TIMER_EX: Interrupt 1 increments FastTicks (active only
+ * when FastTickDisabled is 0; otherwise the pending interrupt flag is retained).
+ * Interrupt 0 (executing every half-second) updates the real-time clock, clears
+ * held button states once all buttons are released, checks battery status (Port 7.1;
+ * our implementation always reports nominal battery), and increments IdleTicks and
+ * HalfSecTicks. Registers ACC, B, C, and the caller's PSW are preserved.
  */
 static void base_timer_service(vmue_state *vmu)
 {

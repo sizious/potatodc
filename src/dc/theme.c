@@ -1,19 +1,19 @@
 /*
- * theme.c - PotatoDC themes: background, bitmap font, icons, layout.
+ * theme.c - PotatoDC themes: backgrounds, bitmap font, icons, and layout.
  *
- * Both are Sega PVR files, as made by DOSPVR for the Manifest menu:
+ * Visual assets use Sega PVR format, matching DOSPVR output for Manifest:
  *
- *   MAIN.PVR   any size/format the PVR takes (Manifest's BKGND.PVR, 512x512
- *              twiddled RGB565, is taken too), stretched over the 640x480 screen;
- *   FONT.PVR   512x512 twiddled ARGB4444 atlas, Manifest layout: 24x24 cells,
- *              21 per row, codes 32..255 (cell = code - 32), each glyph 16x16
- *              white on transparent so the vertex colour tints it; PotatoDC
- *              adds its edge ([theme] font_edge, see font_apply_edge).
+ *   MAIN.PVR   Supported PVR dimensions/formats (Manifest's BKGND.PVR, 512x512
+ *              twiddled RGB565, is also accepted), stretched across 640x480;
+ *   FONT.PVR   512x512 twiddled ARGB4444 font atlas in Manifest layout: 24x24 cells,
+ *              21 per row, covering ASCII 32..255 (cell = code - 32), 16x16 glyphs
+ *              in white on transparent so vertex coloring tints text; PotatoDC
+ *              adds custom borders ([theme] font_edge; see font_apply_edge).
  *
- * plus button icons (BTN_*.PVR, 32x32) and THEME.INI (layout, colours).
- * They are read from the romdisk folder /rd/THEME (and in normal mode a
- * THEME folder on SD, disc or PC); without them PotatoDC keeps its flat
- * background and the BIOS font. See themes/README.md.
+ * Includes button icons (BTN_*.PVR, 32x32) and THEME.INI (layout and palette).
+ * Assets are read from romdisk (/rd/THEME) or from an external THEME folder on
+ * SD card, optical disc, or host PC in normal mode; if omitted, PotatoDC falls back
+ * to its built-in plain interface. See themes/README.md.
  */
 #include <kos.h>
 #include <stdio.h>
@@ -42,12 +42,12 @@ static int draw_fullscreen(const pvr_image *im, float z);
 #define FONT_FIRST   32
 
 /*
- * Font edge ([theme] font_edge): the glyphs of FONT (its white pixels) are
- * kept as a mask while it loads, and the atlas is redrawn from that mask with
- * an outline (the default), a shadow or no edge; font_edge = font keeps FONT
- * as drawn instead, for a font with an edge of its own. When redrawn, each glyph moved FONT_PAD px
- * into its cell so an outline fits on its left and top too (g_font_pad).
- * The graphics characters 0xB0-0xDF never get an edge, so they still tile.
+ * Font borders ([theme] font_edge): the white pixels of FONT are extracted
+ * into a bitmask during loading, and the atlas is procedurally regenerated with
+ * an outline (default), drop shadow, or left unbordered. Setting font_edge = font
+ * preserves the texture as-is for fonts with pre-rendered borders. When regenerated,
+ * glyphs are offset by FONT_PAD px into their cells to allow border drawing on the top
+ * and left (g_font_pad). Graphical characters 0xB0-0xDF are excluded to preserve tiling.
  */
 #define FONT_PAD     3
 static uint8_t g_font_mask[512 * 512 / 8];

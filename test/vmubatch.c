@@ -1,14 +1,14 @@
 /*
- * vmubatch.c - run many VMS files headless and report how each behaves.
+ * vmubatch.c - Executes batch test suite over VMS files headless and logs behavior.
  *
  *   vmubatch [-b bios.bin] [-s seconds] file.vms ...
  *
- * Input script: nothing for 2 s, then A for 0.2 s every 3 s, with a D-pad
- * direction in between (up/down/left/right in turn), never MODE/SLEEP.
- * One line per file (tab-separated):
+ * Input sequence: idle for 2 s, then presses button A for 0.2 s every 3 s,
+ * cycling through D-pad directions (up/down/left/right); never triggers MODE/SLEEP.
+ * Outputs one line per file (tab-separated):
  *   status  bad-call  layout  last-change(s)  distinct-frames  changing-%  blank-%  audio-%  flash-writes  name
- * status: RUN (still running), EXIT (called EXIT_EX), BADCALL (unknown BIOS
- * address, stand-ins only).
+ * status values: RUN (actively running), EXIT (triggered EXIT_EX), BADCALL (unhandled
+ * BIOS entry point, HLE mode only).
  */
 #include <stdio.h>
 #include <stdlib.h>

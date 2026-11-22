@@ -4,13 +4,14 @@
  * C port of the DreamPotato core (C) 2025 Rikki Gibson, MIT License.
  * See LICENSE in the project root.
  *
- * Written in C89 so the same files build with the Hitachi SHC compiler
- * (Katana) and with a desktop gcc for testing. No dynamic allocation:
- * the whole machine lives in one VmuState (about 140 KB).
+ * Written in C89 so that the same codebase compiles with the Hitachi SHC
+ * compiler (Katana) as well as desktop GCC for testing. Features zero dynamic
+ * allocation: the entire emulator state resides in a single vmue_state structure
+ * (approximately 140 KB).
  *
- * The Sega BIOS is NOT needed. When no ROM image is supplied, calls a
- * program makes into the BIOS (flash read/write/verify, clock tick,
- * sleep, exit) are handled by C stand-ins in vmu_hle.c.
+ * An official Sega BIOS is NOT required. When no ROM dump is supplied, BIOS
+ * service calls made by a program (flash read/write/verify, clock updates,
+ * sleep, exit) are handled by native C high-level emulation (HLE) routines in vmu_hle.c.
  */
 #ifndef VMUE_H
 #define VMUE_H
@@ -107,65 +108,66 @@ typedef struct vmue_state
 void    vmue_init(vmue_state *vmu, const vmue_u8 *rom_or_null);
 void    vmue_reset(vmue_state *vmu);
 
-/* Load a game VMS (raw file contents) into flash at block 0 and prepare it to
- * start as the BIOS would. Returns 0 on success, -1 if the file is too big. */
+/* Load a game VMS (raw file contents) into flash starting at block 0 and initialize
+ * boot state matching official BIOS launch behavior. Returns 0 on success, or -1 if
+ * the file exceeds available capacity. */
 int     vmue_load_game(vmue_state *vmu, const vmue_u8 *vms, vmue_u32 size);
 
-/* Format the flash as an empty VMU (the BIOS' own layout: root block 255,
- * FAT 254, 13 directory blocks 253..241, 200 user blocks), dated as given. */
+/* Format flash memory as an empty VMU matching official BIOS structure: root block 255,
+ * FAT block 254, 13 directory blocks 253..241, and 200 user blocks, initialized to the given date. */
 void    vmue_format_flash(vmue_state *vmu, int year, int month, int day, int hour, int minute, int second);
 
-/* Start the official BIOS from reset, as a real VMU (date setting, then its
- * menu: file manager, Game, clock), with the flash as it is. A game ended
- * with EXIT_EX then goes back to the BIOS menu instead of stopping.
- * Returns -1 without a BIOS image (vmue_init). */
+/* Boot the official BIOS from reset, simulating a physical VMU (clock setup, followed by
+ * main system menu: file manager, Game mode, clock), using the current flash contents.
+ * Games exiting via EXIT_EX return to the BIOS menu rather than stopping the emulator.
+ * Returns -1 if no BIOS image was provided to vmue_init. */
 int     vmue_boot_bios(vmue_state *vmu);
 
-/* Set the clock the program sees (binary, like the BIOS keeps it). */
+/* Set the system clock exposed to the running program (binary format matching BIOS storage). */
 void    vmue_set_date(vmue_state *vmu, int year, int month, int day, int hour, int minute, int second);
 
-/* Run for the given number of 32768 Hz quartz ticks (546 or 547 per 60 Hz frame). */
+/* Run emulation for the given number of 32,768 Hz quartz ticks (546 or 547 ticks per 60 Hz frame). */
 void    vmue_run(vmue_state *vmu, vmue_u32 quartz_ticks);
 
-/* Execute one instruction (or one halt cycle). Returns quartz ticks elapsed (often 0). */
+/* Execute one instruction (or one halt cycle). Returns quartz ticks consumed (frequently 0). */
 vmue_u32 vmue_step(vmue_state *vmu);
 
-/* Input: VMUE_BTN_* mask of pressed buttons. */
+/* Input: bitmask of currently pressed buttons (VMUE_BTN_*). */
 void    vmue_set_buttons(vmue_state *vmu, vmue_u8 pressed);
 
-/* Output: 48x32, 1 bit per pixel, 6 bytes per row, MSB is the leftmost pixel. All
- * zero when the program has turned the LCD off. */
+/* Output: 48x32 framebuffer, 1 bit per pixel, 6 bytes per row, MSB is the leftmost pixel.
+ * Cleared to all zeros when the running program powers down the LCD. */
 void    vmue_get_lcd(const vmue_state *vmu, vmue_u8 out[VMUE_LCD_BYTES]);
 vmue_u8  vmue_get_icons(const vmue_state *vmu);
 
-/* Audio: choose a sample rate (0 disables), then drain samples each frame. */
+/* Audio: configure output sample rate (0 disables sound), then read synthesized PCM samples per frame. */
 void    vmue_audio_config(vmue_state *vmu, vmue_u32 sample_rate, vmue_s16 volume);
 vmue_u32 vmue_audio_read(vmue_state *vmu, vmue_s16 *out, vmue_u32 max_samples);
 
-/* Current CPU clock in Hz (5461 quartz, ~145 kHz RC, 1 MHz CF). */
+/* Current CPU clock in Hz (5,461 Hz on quartz, ~145 kHz on RC, 1 MHz on CF oscillator). */
 vmue_u32 vmue_cpu_hz(const vmue_state *vmu);
 
-/* DCI files (Nexus card dumps, vmu_dci.c): the directory entry + the file
-   with each 4-byte group reversed. vmue_dci_decode() writes the VMS bytes
-   (blocks x 512) to vms; returns 0, or -1 if it is not a DCI file or does
-   not fit vms_max. */
+/* DCI files (Nexus card dumps, vmu_dci.c): directory entry header followed by file
+   blocks with the bytes of each 4-byte group reversed. vmue_dci_decode() converts this to standard
+   VMS data (blocks * 512 bytes) in vms; returns 0 on success, or -1 if the file is
+   not a valid DCI image or exceeds vms_max. */
 typedef struct
 {
     vmue_u8  type;                  /* $CC game, $33 data */
     vmue_u8  copy_protect;          /* $FF = copy protected */
-    char     name[13];              /* VMU file name */
+    char     name[13];              /* VMU filename */
     vmue_u16 blocks;
-    vmue_u16 header_block;          /* where the VMS header is (1 for games) */
+    vmue_u16 header_block;          /* location of the VMS header (1 for games) */
 } vmue_dci_info;
 
 int     vmue_is_dci(const vmue_u8 *data, vmue_u32 size);
 int     vmue_dci_decode(const vmue_u8 *dci, vmue_u32 size, vmue_u8 *vms, vmue_u32 vms_max,
                         vmue_u32 *vms_size, vmue_dci_info *info);
 
-/* .VMU files (a whole VMU's flash, 128 KB, vmu_image.c): copies the game it
-   holds to vms (its blocks, following the FAT) and fills info from its
-   directory entry. Returns 0, -1 if it is not a formatted 128 KB image (or
-   does not fit vms_max), -2 if the VMU holds no game. */
+/* .VMU files (complete 128 KB VMU flash images, vmu_image.c): extracts the contained game
+   executable into vms (traversing the FAT chain) and populates info from its directory entry.
+   Returns 0 on success, -1 if the image is not a formatted 128 KB dump (or exceeds vms_max),
+   or -2 if the dump contains no executable game. */
 int     vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_u32 vms_max,
                               vmue_u32 *vms_size, vmue_dci_info *info);
 

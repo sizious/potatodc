@@ -1,14 +1,14 @@
 /*
- * vmu_image.c - .VMU files: a whole VMU's flash (128 KB, 256 blocks of 512
- * bytes), as dumped from a real VMU or saved by emulators. The game in it
- * is found through the VMU file system:
+ * vmu_image.c - .VMU files: complete VMU flash dumps (128 KB, 256 blocks of 512
+ * bytes), dumped from physical cards or saved by emulators. Embedded games are
+ * discovered by parsing the standard VMU filesystem:
  *
- *   block 255  root: 16 x $55 (formatted), $46 FAT block, $4A directory's
- *              last block, $4C directory size in blocks
+ *   block 255  root block: 16 x $55 (formatting check), $46 FAT block pointer,
+ *              $4A directory last block, $4C directory size in blocks
  *   FAT        one 16-bit entry per block: next block, $FFFA end, $FFFC free
- *   directory  32-byte entries, from its last block downwards: +$00 type
- *              ($CC game, $33 data), +$01 copy protect, +$02 first block,
- *              +$04 name (12), +$18 size in blocks, +$1A header offset
+ *   directory  32-byte records read downward from last block: +$00 file type
+ *              ($CC game, $33 data), +$01 copy protection, +$02 first block,
+ *              +$04 filename (12 chars), +$18 size in blocks, +$1A header offset
  */
 #include "vmu.h"
 
@@ -39,7 +39,7 @@ int vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_
     if (rd16(root + 0x46) > 255 || dir_last > 255 || dir_n > dir_last + 1)
         return -1;
 
-    /* the game's directory entry */
+    /* Game directory record */
     for (b = 0; b < dir_n && !e; b++)
         for (k = 0; k < BLK / 32; k++)
         {
@@ -51,9 +51,9 @@ int vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_
             }
         }
     if (!e)
-        return -2;                           /* no game in this VMU */
+        return -2;                           /* no executable game found in this image */
 
-    /* follow its FAT chain (a game normally uses blocks 0..n-1) */
+    /* Traverse FAT chain (games normally occupy contiguous blocks 0..n-1) */
     blocks = rd16(e + 0x18);
     b = rd16(e + 0x02);
     for (i = 0; i < blocks; i++)

@@ -2,19 +2,19 @@
 # ---------------------------------------------------------------------------
 #  tools/make_test_disc.sh [file.VMS|file.DCI|file.VMU]   (run from the repository root)
 #
-#  Builds build/testdisc/potatodc-ginsu.cdi: a minimal Ginsu disc (GinBoot +
-#  GINSU.INI) whose first app is PotatoDC in standalone mode, with GinBoot
-#  embedded as the exit. Leaving PotatoDC must show GinBoot's splash, then
-#  PotatoDC again. Borrows GinBoot, IP.BIN, GINXFER.BIN and SPLASH.PVR from
-#  the menu disc.
+#  Builds build/testdisc/potatodc-ginsu.cdi: a minimal Ginsu compilation disc
+#  (GinBoot + GINSU.INI) configured with PotatoDC as its primary app in
+#  standalone mode, with GinBoot embedded as the exit target. Exiting PotatoDC
+#  displays GinBoot's splash screen, followed by PotatoDC again. Imports GinBoot,
+#  IP.BIN, GINXFER.BIN, and SPLASH.PVR from the target menu disc.
 #
 #    MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh cd_root/roms/PNA.VMS
 #
-#  EXTERNAL=1: the program is not built in. PotatoDC is copied as NAME.BIN
-#  next to the file (NAME.VMS + NAME.VMI, NAME.DCI or NAME.VMU) and finds it
-#  through the Ginsu launch context.
+#  EXTERNAL=1: program is not embedded. PotatoDC is copied as NAME.BIN adjacent
+#  to the ROM (NAME.VMS + NAME.VMI, NAME.DCI or NAME.VMU) and discovered via
+#  the Ginsu execution context.
 #
-#  MENU_DISC and GINBOOT_BIN can be set to other places.
+#  MENU_DISC and GINBOOT_BIN can be customized via environment variables.
 # ---------------------------------------------------------------------------
 MENU_DISC=${MENU_DISC:-/c/Katana/Projects/dreamagain-intro-collection/Manifest/disc}
 GINBOOT_BIN=${GINBOOT_BIN:-/c/Katana/Projects/dreamagain-intro-collection/GinBoot/exe/GinBoot.bin}  # build GinBoot first

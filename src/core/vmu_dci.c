@@ -1,13 +1,13 @@
 /*
- * vmu_dci.c - DCI files (Nexus memory card dumps) to VMS.
+ * vmu_dci.c - Converts DCI files (Nexus memory card dumps) to VMS.
  *
- * A DCI file is the file's 32-byte VMU directory entry followed by its
- * blocks, each group of 4 bytes stored in reverse order (the card's 32-bit
- * words were saved byte-swapped):
+ * A DCI file consists of a 32-byte VMU directory entry followed by raw data
+ * blocks, where each group of 4 bytes is stored in reverse byte order
+ * (due to 32-bit word byte-swapping during the original dump):
  *
- *   +$00  type: $33 data, $CC game       +$01  copy protect ($FF = protected)
- *   +$02  first block (16-bit LE)        +$04  file name, 12 characters
- *   +$10  date/time, 8 BCD bytes         +$18  size in blocks (16-bit LE)
+ *   +$00  type: $33 data, $CC game       +$01  copy protection ($FF = protected)
+ *   +$02  first block (16-bit LE)        +$04  filename, 12 characters
+ *   +$10  timestamp, 8 BCD bytes         +$18  size in blocks (16-bit LE)
  *   +$1A  header offset in blocks        +$1C  unused
  */
 #include "vmu.h"
@@ -33,7 +33,7 @@ int vmue_dci_decode(const vmue_u8 *dci, vmue_u32 size, vmue_u8 *vms, vmue_u32 vm
         return -1;
     n = ((vmue_u32)dci[0x18] | ((vmue_u32)dci[0x19] << 8)) * 512;
     if (n > size - 32)
-        n = size - 32;                      /* a short dump: keep what is there */
+        n = size - 32;                      /* truncated dump: extract available bytes */
     n &= ~3UL;
     if (n > vms_max)
         return -1;

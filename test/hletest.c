@@ -1,8 +1,8 @@
 /*
- * hletest.c - checks the BIOS stand-ins against the behaviour documented in
- * gyrovorbis/vmu-bios-disassembly (FmWrtExGuard, FlashReadPage, ...).
+ * hletest.c - Validates BIOS HLE routines against documented hardware behavior
+ * in gyrovorbis/vmu-bios-disassembly (FmWrtExGuard, FlashReadPage, etc.).
  *
- *   make test   (builds build/test/hletest.exe and runs it)
+ *   make test   (compiles build/test/hletest.exe and runs all checks)
  */
 #include <stdio.h>
 #include <string.h>

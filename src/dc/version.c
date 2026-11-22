@@ -1,9 +1,8 @@
 /*
- * version.c - PotatoDC's version: "v1.000 (YYYYMMDD)", the version number
- * and the build date (POTATO_VERSION and POTATO_DATE, from the Makefile's
- * VERSION and the day of the build; the disc's IP.BIN gets the same). The
- * Makefile compiles this file on every build, so the date is always the one
- * of the build. Without the defines, __DATE__ gives the date.
+ * version.c - PotatoDC version string: "v1.000 (YYYYMMDD)", containing the version
+ * number and build date (POTATO_VERSION and POTATO_DATE from Makefile VERSION and
+ * build timestamp; matching the disc's IP.BIN header). Compiled on every build to
+ * ensure accurate timestamps. Falls back to __DATE__ if preprocessor defines are absent.
  */
 #include <stdio.h>
 #include "version.h"

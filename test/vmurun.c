@@ -1,16 +1,16 @@
 /*
- * vmurun.c - headless PC test harness for the VMU core.
+ * vmurun.c - Headless PC test harness for the PotatoDC core.
  *
  *   vmurun <file.vms> [seconds] [out_prefix] [every_n_frames] [press_spec]
- *   VMU_BIOS=dump.bin vmurun BIOS ...   (runs the BIOS on an empty VMU)
- *   VMU_BIOS=dump.bin BIOS_BOOT=1 vmurun image.vmu ...   (... on that VMU image)
+ *   VMU_BIOS=dump.bin vmurun BIOS ...                    (boots official BIOS on an empty VMU)
+ *   VMU_BIOS=dump.bin BIOS_BOOT=1 vmurun image.vmu ...   (boots official BIOS on specified VMU image)
  *
- * Runs the program at 60 frames per second of emulated time and writes:
- *   <out_prefix>.png  contact sheet of LCD frames (one every N frames)
- *   <out_prefix>.wav  audio at 22050 Hz
- *   <out_prefix>.lcd  every frame, 192 bytes each (for later playback)
- * press_spec: comma list of "frame:buttons", buttons from UDLRABMS, e.g.
- *   "120:A,130:,600:M" presses A at frame 120 and releases it at 130.
+ * Executes emulation at 60 frames per second of emulated time and generates:
+ *   <out_prefix>.png  Contact sheet of LCD frames captured every N frames
+ *   <out_prefix>.wav  Synthesized audio at 22,050 Hz
+ *   <out_prefix>.lcd  Raw 192-byte frame dump per frame (for playback analysis)
+ * press_spec: comma-delimited "frame:buttons" list (buttons from UDLRABMS), e.g.
+ *   "120:A,130:,600:M" presses A at frame 120 and releases it at frame 130.
  */
 #include <stdio.h>
 #include <stdlib.h>
