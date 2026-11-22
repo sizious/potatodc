@@ -2514,7 +2514,7 @@ static void panel_menu(void)
         g_popup_x = g_theme.popup_x; g_popup_y = g_theme.popup_y;
         g_popup_w = g_theme.popup_w; g_popup_h = g_theme.popup_h;
         for (k = 0; k < m; k++)
-            txt_box(p, k, g_theme.text, lines[k]);
+            txt_box(p, k, g_theme.popup_fg ? g_theme.popup_fg : g_theme.text, lines[k]);
         help_bar(g_confirm == CONFIRM_MODE ? ask_mode : ask, 2);
         return;
     }
@@ -2801,6 +2801,9 @@ static uint32_t read_pads(void);
 
 /* The splash screen's text: the version always ([version] in THEME.INI),
    the title too when the theme has no SPLASH image */
+/* "Ver. ..." on the splash screen: [colors] version, else text */
+#define VERSION_COLOR (g_theme.version_color ? g_theme.version_color : g_theme.text)
+
 static void splash_text(int image)
 {
     static const char *const lines[] = { "VMU Emulator", "A DreamPotato rewrite", "for the Sega Dreamcast" };
@@ -2809,7 +2812,7 @@ static void splash_text(int image)
     if (image)
     {
         if (theme_has_font() && g_theme.version.lines > 0)
-            txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, g_theme.text, potato_version());
+            txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, VERSION_COLOR, potato_version());
     }
     else if (theme_has_font())
     {
@@ -2817,7 +2820,7 @@ static void splash_text(int image)
         for (i = 0; i < 3; i++)
             txt_argb((640 - (int)strlen(lines[i]) * 16) / 2, 180 + i * 24, 16, i ? g_theme.light : g_theme.highlight, lines[i]);
         if (g_theme.version.lines > 0)
-            txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, g_theme.text, potato_version());
+            txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, VERSION_COLOR, potato_version());
     }
     else
     {

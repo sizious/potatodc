@@ -37,6 +37,8 @@ typedef struct
     uint32_t  name;                         /* a program's name in a menu hint */
     uint32_t  entry;                        /* "Device", "Folder" ... under the list; 0 = dim */
     uint32_t  popup, popup_border;          /* confirmation box: inside, 2 px frame */
+    uint32_t  popup_fg;                     /* its question ([colors] popup_text); 0 = text */
+    uint32_t  version_color;                /* "Ver. ..." on the splash screen; 0 = text */
     int       popup_x, popup_y, popup_w, popup_h;
     theme_box popup_text;                   /* its question, wrapped */
     theme_box title;                        /* path / program name */

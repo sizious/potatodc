@@ -269,6 +269,8 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "entry")) g_theme.entry = c;
             else if (!strcmp(k, "popup")) g_theme.popup = c;
             else if (!strcmp(k, "popup_border")) g_theme.popup_border = c;
+            else if (!strcmp(k, "popup_text")) g_theme.popup_fg = c;
+            else if (!strcmp(k, "version")) g_theme.version_color = c;
         }
         else if (!strcmp(sect, "title"))       set_box(&g_theme.title, k, n);
         else if (!strcmp(sect, "description")) set_box(&g_theme.desc, k, n);
