@@ -2287,7 +2287,8 @@ static void menu_hint(int item, char *buf, size_t size)
             snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS. None found.");
         else
             snprintf(buf, size, "Use the built-in (HLE) BIOS or Sega BIOS.%s",
-                     g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
+                     g_bios_mode ? " Built-in stops the Sega BIOS."
+                     : g_playing && g_bios_sel != g_bios_run ? " Used from the next Reset." : "");
         break;
     case MENU_COPY:
         snprintf(buf, size, "Copy \001%s\001 to a real VMU%s.", menu_copy_target()->desc,
@@ -2488,6 +2489,7 @@ static void open_menu(void)
    as if MODE had not been pressed). Not in Run BIOS mode: MODE there goes back
    to the BIOS menu, as on a VMU. */
 #define CONFIRM_MODE  100
+#define CONFIRM_HLE   101                   /* Built-in/HLE chosen while Run BIOS runs */
 #define MODE_GRACE_US 2000000u
 static vmue_state g_mode_snap;
 static uint64_t   g_mode_snap_us;           /* when it was taken, 0 = none */
@@ -2516,6 +2518,9 @@ static void confirm_question(int item, char *buf, size_t size)
         break;
     case CONFIRM_MODE:                      /* short: the program's name can be long */
         snprintf(buf, size, "\001%s\001 is quitting (MODE). Confirm?", g_cur.desc);
+        break;
+    case CONFIRM_HLE:                       /* the built-in BIOS has no menus to run */
+        snprintf(buf, size, "Stop the Sega BIOS and use the built-in one?");
         break;
     default:
         snprintf(buf, size, "Leave PotatoDC and return to %s?", exit_target_name());
@@ -2581,7 +2586,13 @@ static void menu_input(uint32_t down)
     if (items[g_menu_sel] == MENU_BIOS && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
     {
         if (g_nbios)                        /* for the next start / Reset */
-            g_bios_sel = (g_bios_sel + ((down & CONT_DPAD_LEFT) ? g_nbios : 1)) % (g_nbios + 1);
+        {
+            int sel = (g_bios_sel + ((down & CONT_DPAD_LEFT) ? g_nbios : 1)) % (g_nbios + 1);
+            if (sel == 0 && g_bios_mode)
+                g_confirm = CONFIRM_HLE;    /* START: stop the BIOS, B: keep it */
+            else
+                g_bios_sel = sel;
+        }
         return;
     }
     if (!(down & CONT_A))
@@ -2630,6 +2641,12 @@ static void menu_do(int item)
     case MENU_RUNBIOS:
         g_menu = 0;
         run_bios();
+        break;
+    case CONFIRM_HLE:
+        g_bios_sel = 0;
+        g_menu = 0;
+        printf("bios: built-in/HLE chosen, the Sega BIOS stops\n");
+        stop_program();                     /* back to the file list; nothing was saved */
         break;
     case CONFIRM_MODE:
         g_menu = 0;
