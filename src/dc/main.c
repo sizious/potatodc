@@ -2510,13 +2510,8 @@ static void confirm_question(int item, char *buf, size_t size)
     case MENU_RUNBIOS:
         snprintf(buf, size, "Stop \001%s\001 and start the BIOS?", g_cur.desc);
         break;
-    case CONFIRM_MODE:
-        if (g_standalone)
-            snprintf(buf, size, "\001%s\001 is quitting (MODE). Leave PotatoDC and return to %s?",
-                     g_cur.desc, exit_target_name());
-        else
-            snprintf(buf, size, "\001%s\001 is quitting (MODE). Go back to the file list?",
-                     g_cur.desc);
+    case CONFIRM_MODE:                      /* short: the program's name can be long */
+        snprintf(buf, size, "\001%s\001 is quitting (MODE). Confirm?", g_cur.desc);
         break;
     default:
         snprintf(buf, size, "Leave PotatoDC and return to %s?", exit_target_name());
