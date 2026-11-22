@@ -139,7 +139,7 @@ small file on a VMU, "PotatoDC settings" (`POTATODC.SYS`, 2 blocks, with the pot
   VMU (or, the first time, to the VMU chosen in the menu: Auto takes the first one with
   room). Nothing is written when nothing changed.
 - Each time, a message says which VMU was used ("Settings loaded from VMU A1",
-  "Settings saved to VMU A1"), and that VMU beeps once if the sound is on.
+  "Settings saved to VMU A1"). When they are saved, that VMU also beeps once if the sound is on.
 - The BIOS is remembered by its version, so it is found again whatever its file name or
   place; if it is not there any more, the built-in one is used. Single-program
   discs keep their own BIOS and leave this choice untouched.

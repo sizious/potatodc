@@ -2057,8 +2057,8 @@ static void tv_filter_poll(void)
  * Settings kept on a VMU (POTATODC.SYS, see save.c): Sound, TV filter, VMU
  * and BIOS. Read at start-up from the first VMU that has the file; written
  * when the START menu closes, if a value changed, to that VMU (or the one
- * chosen in the menu). Each time a notice says which VMU, and that VMU beeps
- * once (sound on). Payload (SET_LEN bytes):
+ * chosen in the menu). Each time a notice says which VMU; a save also makes
+ * that VMU beep once (sound on). Payload (SET_LEN bytes):
  *   "PDCC", version 1, sound (1 = on), TV filter (0 Sharp, 1 Medium, 2 Soft),
  *   VMU (0 Auto, 1..8 A1 ... D2), BIOS (0 = the default (HLE, or the embedded dump), 1 =
  *   built-in/HLE, 2 = the dump whose version follows), 40 bytes: that version
@@ -2120,9 +2120,7 @@ static void settings_load(void)
         memset(b + n, 0, (size_t)(SET_LEN - n));
         settings_apply(b, n);
         snprintf(msg, sizeof msg, "Settings loaded from VMU %s", where);
-        notice(msg);
-        if (!g_muted)
-            vmu_beep_start(maple_enum_dev(g_set_port, g_set_unit), 1);
+        notice(msg);                        /* no beep: only a save beeps */
     }
     settings_build(g_set_saved);            /* what to compare with from now on */
     if (n > 0 && g_standalone)
