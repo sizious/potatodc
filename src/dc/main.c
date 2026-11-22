@@ -143,7 +143,7 @@ static uint8_t   *g_vms_data;
 static struct { uint8_t *data; char from[64]; char ver[40]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
-static int        g_bios_auto;       /* the one chosen at start-up (the most recent), 0 = none */
+static int        g_bios_auto;       /* the default: 0 = built-in/HLE, else the embedded dump */
 static int        g_bios_run;        /* the one the program runs with */
 
 /* A kept BIOS's file name ("vmu_bios.bin"), without its folder */
@@ -378,22 +378,7 @@ static void add_bios(const char *path, int quiet)
     snprintf(g_bioses[g_nbios].from, sizeof g_bioses[g_nbios].from, "%s", path);
     bios_version(data, g_bioses[g_nbios].ver, sizeof g_bioses[g_nbios].ver);
     printf("bios: %s %s\n", path, g_bioses[g_nbios].ver);
-    if (++g_nbios == 1)
-        g_bios_sel = 1;                     /* the first one found (romdisk first) */
-}
-
-/* > 0 when g_bioses[a] is more recent than g_bioses[b]: by the date in its
-   version ("v1.005 (1999/10/26)"), then by the version number; a dump
-   without a readable version is the oldest */
-static int bios_newer(int a, int b)
-{
-    const char *va = g_bioses[a].ver, *vb = g_bioses[b].ver;
-    const char *da = strchr(va, '('), *db = strchr(vb, '(');
-    int c;
-    if (!va[0] || !vb[0])
-        return (va[0] != 0) - (vb[0] != 0);
-    c = (da && db) ? strcmp(da, db) : (da != NULL) - (db != NULL);
-    return c ? c : strcmp(va, vb);
+    g_nbios++;
 }
 
 static void load_bios(int all_devices)
@@ -427,13 +412,19 @@ static void load_bios(int all_devices)
         printf("bios: none found, using the built-in stand-ins\n");
     else
     {
-        /* the most recent one is used by default (the first found on a tie) */
-        int k, best = 0;
-        for (k = 1; k < g_nbios; k++)
-            if (bios_newer(k, best) > 0)
-                best = k;
-        g_bios_sel = g_bios_auto = best + 1;
-        printf("bios: using %s %s (the most recent)\n", g_bioses[best].from, g_bioses[best].ver);
+        /* The built-in/HLE BIOS by default (the most compatible); a dump
+           embedded at build time (make BIOS=, in /rd) was chosen on purpose,
+           so it is the default then. The others are offered in the menu. */
+        int k;
+        g_bios_auto = 0;
+        for (k = 0; k < g_nbios && !g_bios_auto; k++)
+            if (!strncmp(g_bioses[k].from, "/rd/", 4))
+                g_bios_auto = k + 1;
+        g_bios_sel = g_bios_auto;
+        if (g_bios_auto)
+            printf("bios: using the embedded %s\n", g_bioses[g_bios_auto - 1].ver);
+        else
+            printf("bios: using the built-in/HLE one (dumps offered in the menu)\n");
     }
 }
 
@@ -2069,7 +2060,7 @@ static void tv_filter_poll(void)
  * chosen in the menu). Each time a notice says which VMU, and that VMU beeps
  * once (sound on). Payload (SET_LEN bytes):
  *   "PDCC", version 1, sound (1 = on), TV filter (0 Sharp, 1 Medium, 2 Soft),
- *   VMU (0 Auto, 1..8 A1 ... D2), BIOS (0 = the most recent found, 1 =
+ *   VMU (0 Auto, 1..8 A1 ... D2), BIOS (0 = the default (HLE, or the embedded dump), 1 =
  *   built-in/HLE, 2 = the dump whose version follows), 40 bytes: that version
  * The BIOS is kept by version ("v1.005 (1999/10/26)"), not by file name, so
  * it is found again on any disc or card; standalone mode leaves it alone.
@@ -2088,9 +2079,11 @@ static void settings_build(uint8_t b[SET_LEN])
     b[7] = (uint8_t)save_get_card();
     if (g_standalone)
         memcpy(b + 8, g_set_saved + 8, SET_LEN - 8);    /* its BIOS choice stays as it was */
+    else if (g_bios_sel == g_bios_auto)
+        b[8] = 0;                                        /* the default (HLE, or the embedded dump) */
     else if (g_bios_sel == 0)
-        b[8] = g_nbios ? 1 : 0;                          /* built-in, chosen over a dump */
-    else if (g_bios_sel != g_bios_auto)
+        b[8] = 1;                                        /* built-in, over an embedded dump */
+    else
     {
         b[8] = 2;
         snprintf((char *)b + 9, SET_LEN - 9, "%s", g_bioses[g_bios_sel - 1].ver);

@@ -220,10 +220,9 @@ that order, for `VMU_BIOS.BIN` at the root, then every `*.bin` of a `BIOS`
 folder (`add_bios()`: not a dump, or the same bytes as one kept, is skipped);
 standalone mode only uses the romdisk, so a Ginsu disc is never read. A file
 is accepted if it is 64 KB and its firmware table (`$0100`, `$01F0`) is not
-empty. Every one accepted is kept (up to 10, 64 KB each); the most recent is
-the default (`bios_newer()`: the date in its version string, then the version
-number; the first found on a tie), and the menu picks another one or the
-stand-ins. A dump is shown as "Sega" and its version ("BIOS: Sega v1.005
+empty. Every one accepted is kept (up to 10, 64 KB each). The default
+(`g_bios_auto`) is the built-in stand-ins, the most compatible, unless a dump
+is embedded (`/rd`, `make BIOS=`): then that one. The menu picks any other. A dump is shown as "Sega" and its version ("BIOS: Sega v1.005
 (1999/10/26)"), so it reads as the official firmware, not PotatoDC's own. With a BIOS the program's calls run the real
 code; the game still starts directly (no BIOS menu) and EXIT_EX still ends it.
 

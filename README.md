@@ -73,7 +73,7 @@ L and R are not used during gameplay.
 | Sound | Toggles VMU sound on or off (A or Left/Right) |
 | TV filter | Smoothing of the picture on a TV (composite, S-Video, RGB/SCART; not shown with a VGA box): Sharp (the default) gives crisper text, Medium blends lines a little, Soft (the Dreamcast usual) steadies thin lines most. Takes effect at once (A or Left/Right) |
 | VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
-| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected official dump (shown by its version, e.g. "BIOS: Sega v1.005 (1999/10/26)"; the most recent one found is selected at start-up); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
+| BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation, the default: the most compatible) or any detected official dump (shown by its version, e.g. "BIOS: Sega v1.005 (1999/10/26)"); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
 | Run BIOS | Also Y in the file list. Starts the Sega BIOS on an empty VMU, like a real VMU with a new battery: set the date, then use its menus with MODE. With a `.VMU` image selected in the list (or playing), that image is the VMU's contents instead, so its files show in the BIOS and its game starts from Game mode. Games started from the BIOS return to it. Only when a Sega BIOS is selected, not on single-program discs; nothing is saved |
 | Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
 | Reset | Restarts the currently running program (progress is saved first) |
@@ -133,7 +133,7 @@ small file on a VMU, "PotatoDC settings" (`POTATODC.SYS`, 2 blocks, with the pot
 - Each time, a message says which VMU was used ("Settings loaded from VMU A1",
   "Settings saved to VMU A1"), and that VMU beeps once if the sound is on.
 - The BIOS is remembered by its version, so it is found again whatever its file name or
-  place; if it is not there any more, the most recent one found is used. Single-program
+  place; if it is not there any more, the built-in one is used. Single-program
   discs keep their own BIOS and leave this choice untouched.
 - Without a VMU (or with a full one), PotatoDC works the same with the default settings,
   and says the settings could not be saved.
@@ -146,9 +146,9 @@ place it at the root of the disc or SD card as `VMU_BIOS.BIN`, or under any name
 ending in `.bin` in a `BIOS` folder there, or embed it at build time with `make BIOS=dump.bin`
 (single-program discs only use an embedded BIOS). Several dumps can be there (e.g. a US
 and a Japanese one in `BIOS`): files that are not VMU BIOS dumps, and copies of one already
-found, are skipped. The most recent one (by the date in its version) is used by default,
-and **BIOS** in the START menu switches between them (shown as "Sega" and their version)
-and the built-in one.
+found, are skipped. The built-in BIOS stays the default, as it runs the most programs
+well (a disc built with `make BIOS=` uses its embedded dump instead); **BIOS** in the START
+menu switches to any dump found (shown as "Sega" and its version) and back.
 No BIOS is included with PotatoDC.
 
 ## Using your own theme without rebuilding
