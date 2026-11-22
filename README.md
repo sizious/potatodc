@@ -67,17 +67,20 @@ L and R are not used during gameplay.
 
 **Menu (START)**
 
+First what acts on the program (or the list), then the settings:
+
 | Item | What it does |
 |---|---|
 | Resume | Goes back to the program (while playing; same as B) |
+| Return | Goes back to the file list (in the file list; same as B) |
+| Reset | Restarts the currently running program (progress is saved first) |
+| Stop | Stops the program and returns to the file browser (unavailable on single-program discs) |
+| Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
 | Sound | Toggles VMU sound on or off (A or Left/Right) |
 | TV filter | Smoothing of the picture on a TV (composite, S-Video, RGB/SCART; not shown with a VGA box): Sharp (the default) gives crisper text, Medium blends lines a little, Soft (the Dreamcast usual) steadies thin lines most. Takes effect at once (A or Left/Right) |
 | VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
 | BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation, the default: the most compatible) or any detected official dump (shown by its version, e.g. "BIOS: Sega v1.005 (1999/10/26)"); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
 | Run BIOS | Also Y in the file list. Starts the Sega BIOS on an empty VMU, like a real VMU with a new battery: set the date, then use its menus with MODE. With a `.VMU` image selected in the list (or playing), that image is the VMU's contents instead, so its files show in the BIOS and its game starts from Game mode. Games started from the BIOS return to it. Only when a Sega BIOS is selected, not on single-program discs; nothing is saved |
-| Copy to VMU | Copies the currently running program, or the file selected in the browser, to a physical VMU |
-| Reset | Restarts the currently running program (progress is saved first) |
-| Stop | Stops the program and returns to the file browser (unavailable on single-program discs) |
 | About | PotatoDC's version and credits, and the theme's |
 | Exit | Leaves PotatoDC and returns to the main program (the disc's menu), the Dreamcast menu, or dcload |
 

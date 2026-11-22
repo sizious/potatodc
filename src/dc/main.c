@@ -2015,9 +2015,9 @@ static void leave(void);
  * Copy to VMU, Reset, Stop, About (the credits), Exit (leave PotatoDC).
  * Up/down choose, A selects, B or START close it.
  */
-enum { MENU_RESUME, MENU_SOUND, MENU_FILTER, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY, MENU_RESET, MENU_STOP,
-       MENU_ABOUT, MENU_EXIT };
-#define MENU_MAX 11
+enum { MENU_RESUME, MENU_RETURN, MENU_SOUND, MENU_FILTER, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY,
+       MENU_RESET, MENU_STOP, MENU_ABOUT, MENU_EXIT };
+#define MENU_MAX 12
 
 /*
  * TV filter. On an interlaced TV picture (composite, S-Video, RGB/SCART; not
@@ -2201,8 +2201,14 @@ static const vms_file *menu_copy_target(void)
 static int menu_items(int out[MENU_MAX])
 {
     int n = 0;
+    /* first what acts on the program (or the list), then the settings */
+    out[n++] = g_playing ? MENU_RESUME : MENU_RETURN;   /* as B */
     if (g_playing)
-        out[n++] = MENU_RESUME;
+        out[n++] = MENU_RESET;
+    if (g_playing && !g_standalone)
+        out[n++] = MENU_STOP;
+    if (menu_copy_target())
+        out[n++] = MENU_COPY;
     out[n++] = MENU_SOUND;
     if (tv_filter_available())              /* nothing to filter on VGA */
         out[n++] = MENU_FILTER;
@@ -2213,12 +2219,6 @@ static int menu_items(int out[MENU_MAX])
         if (can_run_bios())                 /* a Sega BIOS is chosen */
             out[n++] = MENU_RUNBIOS;
     }
-    if (menu_copy_target())
-        out[n++] = MENU_COPY;
-    if (g_playing)
-        out[n++] = MENU_RESET;
-    if (g_playing && !g_standalone)
-        out[n++] = MENU_STOP;
     out[n++] = MENU_ABOUT;
     out[n++] = MENU_EXIT;
     return n;
@@ -2246,6 +2246,7 @@ static const char *menu_label(int item)
     case MENU_RESET:   return "Reset";
     case MENU_STOP:    return "Stop";
     case MENU_RESUME:  return "Resume";
+    case MENU_RETURN:  return "Return";
     case MENU_RUNBIOS: return "Run BIOS";
     case MENU_ABOUT:   return "About";
     default:           return "Exit";
@@ -2294,6 +2295,9 @@ static void menu_hint(int item, char *buf, size_t size)
         break;
     case MENU_RESUME:
         snprintf(buf, size, "Go back to \001%s\001.", g_cur.desc);
+        break;
+    case MENU_RETURN:
+        snprintf(buf, size, "Go back to the file list.");
         break;
     case MENU_RUNBIOS:
         if (bios_image_target())
@@ -2620,6 +2624,7 @@ static void menu_do(int item)
         }
         break;
     case MENU_RESUME:
+    case MENU_RETURN:
         g_menu = 0;
         break;
     case MENU_RUNBIOS:
@@ -3267,12 +3272,19 @@ int main(int argc, char **argv)
         }
 #endif
 #ifdef AUTOMENU
-        /* make AUTOMENU=1 (test): START after 5 s, then down + A (VMU: next) */
+        /* make AUTOMENU=1 (test): START after 5 s, then the VMU item and A (VMU: next) */
         {
             static int frames = 0;
             frames++;
             if (frames == 300) down |= CONT_START;
-            if (frames == 360) down |= CONT_DPAD_DOWN;
+            if (frames == 360 && g_menu == 1)
+            {
+                int it[MENU_MAX], k, n = menu_items(it);
+                for (k = 0; k < n; k++)
+                    if (it[k] == MENU_VMU)
+                        g_menu_sel = k;
+                down |= CONT_X;             /* unused in the menu: just a redraw */
+            }
             if (frames == 480) down |= CONT_A;
         }
 #endif

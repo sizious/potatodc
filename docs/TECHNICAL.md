@@ -115,7 +115,10 @@ disc that way (checked in Flycast: found, played, exit to GinBoot and back).
 Buttons of every controller are combined, and the analogue stick works as the
 D-pad. Playing: A, B as on the VMU, X = SLEEP, Y = MODE; L and R are not used.
 START opens the menu (the program pauses: it is not run while the menu, the
-credits or the copy screen are shown): Resume (while playing, as B), Sound on/off, TV filter (interlaced
+credits or the copy screen are shown). `menu_items()` lists first what acts
+on the program or the list (Resume while playing, Return in the file list,
+both as B; Reset; Stop; Copy to VMU), then the settings. Resume / Return,
+Sound on/off, TV filter (interlaced
 non-VGA output only: KOS turns on the PowerVR's vertical smoothing there,
 `PVR_SCALER_CFG` 0x401 with `PVR_Y_COEFF` 0x8040, i.e. 1/4 1/2 1/4 of three
 lines; only the weights change, Medium 0xC020 = 1/8 3/4 1/8, Sharp 0xFF00 =
