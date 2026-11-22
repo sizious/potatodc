@@ -415,13 +415,15 @@ Verified in Flycast and partially in Demul (2026-11-18):
 - GinBoot hand-off on Ginsu test compilations (PotatoDC -> GinBoot -> PotatoDC loop), across both operating modes.
 - Copying to VMU verified against Flycast VMU images (progress tracking and readback validation), save file
   persistence (TrickStyleJr save creation and subsequent reload verified), and official BIOS dump detection.
+- On a real console (2026-11-22): the theme on a TV (with the font outline), the CD lid
+  (disc removed and swapped in the file browser), and the SD card.
 - Host PC verification: 127 VMS programs verified to produce identical results across HLE and US/JP/prototype BIOS dumps;
   all 24 HLE unit tests pass.
 
-Pending hardware testing on physical Dreamcast consoles: audio output fidelity, analog controller input, television display quality,
+Pending hardware testing on physical Dreamcast consoles: audio output fidelity, analog controller input,
 LCD mirroring and blanking across physical VMUs (A1-D1), writing to real VMUs (verification beeps,
 game execution from VMU flash), standalone Ginsu hand-off through Manifest, dcload and BIOS exit paths,
-SD card filesystem access, and Dreamcast memory card manager compatibility.
+and Dreamcast memory card manager compatibility.
 Demul limitations: direct framebuffer capture is unsupported; verification was limited to internal frame counters and VMU window rendering.
 
 Not done:
