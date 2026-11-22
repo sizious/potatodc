@@ -145,9 +145,6 @@ static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
 static int        g_bios_run;        /* the one the program runs with */
 
-/* "BIOS: Sega /cd", "BIOS: built-in/HLE" */
-/* "BIOS: v1.005 (1999/10/26)" (its own version string),
-   "BIOS: Sega /cd" when it has none, or "BIOS: Built-in/HLE" */
 /* A kept BIOS's file name ("vmu_bios.bin"), without its folder */
 static const char *bios_file(int k)
 {
@@ -155,15 +152,18 @@ static const char *bios_file(int k)
     return s ? s + 1 : g_bioses[k].from;
 }
 
+/* "BIOS: Sega v1.005 (1999/10/26)" (its own version string), "BIOS: Sega
+   vmu_bios.bin" when it has none, or "BIOS: Built-in/HLE" */
 static const char *bios_name(int sel)
 {
     static char s[56];
     if (sel < 1 || sel > g_nbios)
         return "BIOS: Built-in/HLE";
+    /* "Sega": an official dump, as opposed to the built-in stand-ins */
     if (g_bioses[sel - 1].ver[0])
-        snprintf(s, sizeof s, "BIOS: %s", g_bioses[sel - 1].ver);
+        snprintf(s, sizeof s, "BIOS: Sega %s", g_bioses[sel - 1].ver);
     else
-        snprintf(s, sizeof s, "BIOS: %s", bios_file(sel - 1));
+        snprintf(s, sizeof s, "BIOS: Sega %s", bios_file(sel - 1));
     return s;
 }
 
@@ -381,6 +381,20 @@ static void add_bios(const char *path, int quiet)
         g_bios_sel = 1;                     /* the first one found (romdisk first) */
 }
 
+/* > 0 when g_bioses[a] is more recent than g_bioses[b]: by the date in its
+   version ("v1.005 (1999/10/26)"), then by the version number; a dump
+   without a readable version is the oldest */
+static int bios_newer(int a, int b)
+{
+    const char *va = g_bioses[a].ver, *vb = g_bioses[b].ver;
+    const char *da = strchr(va, '('), *db = strchr(vb, '(');
+    int c;
+    if (!va[0] || !vb[0])
+        return (va[0] != 0) - (vb[0] != 0);
+    c = (da && db) ? strcmp(da, db) : (da != NULL) - (db != NULL);
+    return c ? c : strcmp(va, vb);
+}
+
 static void load_bios(int all_devices)
 {
     static const char *devs[] = { "/rd", "/cd", "/sd", "/ide", "/pc" };
@@ -410,6 +424,16 @@ static void load_bios(int all_devices)
     }
     if (!g_nbios)
         printf("bios: none found, using the built-in stand-ins\n");
+    else
+    {
+        /* the most recent one is used by default (the first found on a tie) */
+        int k, best = 0;
+        for (k = 1; k < g_nbios; k++)
+            if (bios_newer(k, best) > 0)
+                best = k;
+        g_bios_sel = best + 1;
+        printf("bios: using %s %s (the most recent)\n", g_bioses[best].from, g_bioses[best].ver);
+    }
 }
 
 /*
@@ -2147,7 +2171,7 @@ static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
     for (k = 0; k < g_nbios; k++)
         if (!strncmp(g_bioses[k].from, "/rd/", 4))
         {
-            snprintf(s[n++], LINE_BUF, "BIOS: \001%s\001",
+            snprintf(s[n++], LINE_BUF, "BIOS: \001Sega %s\001",
                      g_bioses[k].ver[0] ? g_bioses[k].ver : bios_file(k));
             break;
         }
@@ -2700,7 +2724,7 @@ static int start_bios(void)
     if (image)
         snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %s", name ? name + 1 : g_bios_image);
     else
-        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS %s",
+        snprintf(g_cur.desc, sizeof g_cur.desc, "Sega VMU BIOS %s",
                  g_bioses[g_bios_run - 1].ver[0] ? g_bioses[g_bios_run - 1].ver : bios_file(g_bios_run - 1));
     memset(g_level, 0, sizeof g_level);
     memset(g_sent_ok, 0, sizeof g_sent_ok);
