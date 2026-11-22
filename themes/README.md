@@ -59,7 +59,7 @@ while `default/THEME.INI` specifies `MENU`, `ABOUT`, and distinct screen section
 
 | Section | Keys |
 |---|---|
-| `[theme]` | `font_size` (pixels per character; atlas glyphs are 16 px) |
+| `[theme]` | `font_size` (pixels per character; atlas glyphs are 16 px). `font_edge`: the dark edge around the letters, which keeps them readable on a light background: `font` (the default: as drawn in `FONT`), `outline`, `shadow` (down and right) or `none`. `font_edge_size`: 1 to 3 px (default 2). `font_edge_color`: `#RRGGBB` or `#AARRGGBB` (default black). The edge is multiplied by the text colour like the rest of the letter, so keep it dark. For any value but `font`, PotatoDC redraws the edge from the font's white pixels; the graphics characters 0xB0-0xDF get none |
 | `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight bar; alpha transparency recommended), `lcd_off` (VMU LCD background), `lcd_on` (VMU active pixels; grayscale shades blend between on and off), `bezel`, `name` (program and file titles highlighted within text: menu hints, copy dialogs, "File:" lines), `entry` ("File:", "Device", "Folder", "Parent folder" in the description panel; default: `dim`), `popup` and `popup_border` (confirmation box: inside, 2 px frame), `popup_text` (its question; default: `text`), `version` ("Ver. YYYYMMDD" on the splash screen; default: `text`) |
 | `[title]` | Header display (directory path or program title): `x`, `y`, `cols`, `size` |
 | `[list]` | File list browser: `x`, `y`, `cols`, `rows`, `row_height`, `size`, `bar_x`, `bar_width`, `cursor_x` (-1 disables cursor), `arrows_x` (-1 disables arrows), `arrow_up_y`, `arrow_down_y` |

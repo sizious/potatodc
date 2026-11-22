@@ -41,6 +41,62 @@ static int draw_fullscreen(const pvr_image *im, float z);
 #define FONT_CELL    18     /* glyph 16 + shadow 2 */
 #define FONT_FIRST   32
 
+/*
+ * Font edge ([theme] font_edge): the glyphs of FONT (its white pixels) are
+ * kept as a mask while it loads; when THEME.INI asks for a shadow, an outline
+ * or no edge, the atlas is redrawn from that mask, each glyph moved FONT_PAD px
+ * into its cell so an outline fits on its left and top too (g_font_pad).
+ * The graphics characters 0xB0-0xDF never get an edge, so they still tile.
+ */
+#define FONT_PAD     3
+static uint8_t g_font_mask[512 * 512 / 8];
+static int     g_font_mask_ok;     /* the mask is the current FONT's */
+static int     g_font_loading;     /* replace() is loading FONT */
+static int     g_font_pad;         /* 0: FONT as drawn; FONT_PAD: redrawn */
+
+static void font_mask_set(int x, int y)
+{
+    g_font_mask[(y * 512 + x) >> 3] |= (uint8_t)(1 << (x & 7));
+}
+
+static int font_mask_get(int x, int y)
+{
+    if (x < 0 || y < 0 || x >= 512 || y >= 512)
+        return 0;
+    return g_font_mask[(y * 512 + x) >> 3] >> (x & 7) & 1;
+}
+
+/* glyph pixel: opaque and light (the edge is dark) */
+static int font_glyph_px(int a, int r, int g, int b)
+{
+    return a >= 128 && r * 299 + g * 587 + b * 114 >= 128 * 1000;
+}
+
+/* index of (x, y) in a square twiddled texture (y in the low bit) */
+static unsigned twiddle(unsigned x, unsigned y)
+{
+    unsigned i = 0, b;
+    for (b = 0; b < 10; b++)
+        i |= ((y >> b) & 1) << (2 * b) | ((x >> b) & 1) << (2 * b + 1);
+    return i;
+}
+
+/* The mask from a 512x512 ARGB4444 FONT.PVR (twiddled or not) */
+static void font_mask_from_4444(const uint8_t *p, int twiddled)
+{
+    int x, y;
+    memset(g_font_mask, 0, sizeof g_font_mask);
+    for (y = 0; y < 512; y++)
+        for (x = 0; x < 512; x++)
+        {
+            unsigned i = twiddled ? twiddle((unsigned)x, (unsigned)y) : (unsigned)(y * 512 + x);
+            unsigned v = p[i * 2] | (p[i * 2 + 1] << 8);
+            if (font_glyph_px((v >> 12) * 17, (v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17))
+                font_mask_set(x, y);
+        }
+    g_font_mask_ok = 1;
+}
+
 /* Read a .PVR file (optional GBIX chunk, then PVRT) into video memory. */
 static int load_pvr(const char *path, pvr_image *img)
 {
@@ -96,6 +152,8 @@ static int load_pvr(const char *path, pvr_image *img)
     }
 
     img->fmt = fmt;
+    if (g_font_loading && pixfmt == 2 && img->w == 512 && img->h == 512)
+        font_mask_from_4444(p, datafmt == 1);
     img->tex = pvr_mem_malloc((size_t)img->w * img->h * 2);
     if (img->tex)
         pvr_txr_load(p, img->tex, (size_t)img->w * img->h * 2);
@@ -126,7 +184,10 @@ static void layout_defaults(theme_layout *t)
 
     memset(t, 0, sizeof *t);
     t->font_size = 16;
-    t->text      = 0xFFFFFFFF;
+    t->font_edge = FONT_EDGE_FONT;
+    t->font_edge_size = 2;
+    t->font_edge_color = 0xFF000000;
+    t->text     = 0xFFFFFFFF;
     t->dim       = 0xFF787878;
     t->light     = 0xFFC8C8C8;
     t->highlight = 0xFFFFE678;
@@ -251,6 +312,12 @@ static void load_ini(const char *path)
         if (!strcmp(sect, "theme"))
         {
             if (!strcmp(k, "font_size")) g_theme.font_size = n;
+            else if (!strcmp(k, "font_edge"))
+                g_theme.font_edge = !strcmp(v, "shadow") ? FONT_EDGE_SHADOW
+                                  : !strcmp(v, "outline") ? FONT_EDGE_OUTLINE
+                                  : !strcmp(v, "none") ? FONT_EDGE_NONE : FONT_EDGE_FONT;
+            else if (!strcmp(k, "font_edge_size")) g_theme.font_edge_size = n;
+            else if (!strcmp(k, "font_edge_color")) g_theme.font_edge_color = parse_color(v);
         }
         else if (!strcmp(sect, "colors"))
         {
@@ -349,6 +416,8 @@ static void load_ini(const char *path)
     if (g_theme.list.lines > 30) g_theme.list.lines = 30;
     if (g_theme.lcd_scale < 1) g_theme.lcd_scale = 1;          /* apply_layout() also fits it on screen */
     if (g_theme.font_size < 4) g_theme.font_size = 16;
+    if (g_theme.font_edge_size < 1) g_theme.font_edge_size = 1;
+    if (g_theme.font_edge_size > FONT_PAD) g_theme.font_edge_size = FONT_PAD;
     printf("theme: %s\n", path);
 }
 
@@ -413,6 +482,18 @@ static int load_png(const char *path, pvr_image *img, int kind)
         return -1;
     }
     memset(tex, 0, (size_t)tw * th * 2);
+    if (kind == KIND_FONT)
+    {
+        memset(g_font_mask, 0, sizeof g_font_mask);
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+            {
+                const uint8_t *s = rgba + ((size_t)y * w + x) * 4;
+                if (font_glyph_px(s[3], s[0], s[1], s[2]))
+                    font_mask_set(x, y);
+            }
+        g_font_mask_ok = 1;
+    }
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
         {
@@ -468,8 +549,87 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
     if (dst->tex)
         pvr_mem_free(dst->tex);
     memset(dst, 0, sizeof *dst);
+    if (kind == KIND_FONT)
+    {
+        g_font_mask_ok = 0;                 /* set again if this one gives a mask */
+        g_font_pad = 0;
+        g_font_loading = 1;
+    }
     if ((pvr ? load_pvr(path, &img) : load_png(path, &img, kind)) == 0)
         *dst = img;
+    g_font_loading = 0;
+}
+
+/* Redraw the font atlas with THEME.INI's edge (see FONT_PAD), once the
+   theme's files and THEME.INI are all loaded. FONT_EDGE_FONT after a redrawn
+   atlas (another THEME.INI) gives the stock edge back: a 2 px black shadow. */
+static void font_apply_edge(void)
+{
+    int style = g_theme.font_edge, n = g_theme.font_edge_size;
+    uint32_t c = g_theme.font_edge_color;
+    uint16_t edge, *tex;
+    int idx, x, y;
+
+    if (!g_font_mask_ok || !g_font.tex)
+        return;
+    if (style == FONT_EDGE_FONT)
+    {
+        if (!g_font_pad)
+            return;                         /* the FONT as drawn is there */
+        style = FONT_EDGE_SHADOW;
+        n = 2;
+        c = 0xFF000000;
+    }
+    tex = (uint16_t *)memalign(32, 512 * 512 * 2);
+    if (!tex)
+        return;
+    memset(tex, 0, 512 * 512 * 2);
+    edge = (uint16_t)(((c >> 28) << 12) | ((c >> 20 & 15) << 8) | ((c >> 12 & 15) << 4) | (c >> 4 & 15));
+    for (idx = 0; idx < 256 - FONT_FIRST; idx++)
+    {
+        int cx = (idx % FONT_COLS) * FONT_PITCH, cy = (idx / FONT_COLS) * FONT_PITCH;
+        int code = idx + FONT_FIRST, plain = code >= 0xB0 && code <= 0xDF;
+        if (cy + FONT_PITCH > 512)
+            break;
+        /* (x, y) in the new cell; the glyph's pixel is at (x - PAD, y - PAD) */
+        for (y = 0; y < FONT_PITCH; y++)
+            for (x = 0; x < FONT_PITCH; x++)
+            {
+                int gx = x - FONT_PAD, gy = y - FONT_PAD, on = 0, dx, dy;
+                uint16_t *t = &tex[(cy + y) * 512 + cx + x];
+                /* the old cell's glyph: inside it only (gx, gy >= 0) */
+#define GLYPH(X, Y) ((X) >= 0 && (Y) >= 0 && (X) < FONT_PITCH - FONT_PAD && (Y) < FONT_PITCH - FONT_PAD \
+                     && font_mask_get(cx + (X), cy + (Y)))
+                if (GLYPH(gx, gy))
+                {
+                    *t = 0xFFFF;
+                    continue;
+                }
+                if (plain || style == FONT_EDGE_NONE)
+                    continue;
+                if (style == FONT_EDGE_SHADOW)
+                    on = GLYPH(gx - n, gy - n);
+                else                        /* outline: a rounded n px around */
+                    for (dy = -n; dy <= n && !on; dy++)
+                        for (dx = -n; dx <= n && !on; dx++)
+                            if (dx * dx + dy * dy <= n * n + 1)
+                                on = GLYPH(gx + dx, gy + dy);
+#undef GLYPH
+                if (on)
+                    *t = edge;
+            }
+    }
+    pvr_mem_free(g_font.tex);
+    g_font.tex = pvr_mem_malloc(512 * 512 * 2);
+    if (g_font.tex)
+    {
+        pvr_txr_load(tex, g_font.tex, 512 * 512 * 2);
+        g_font.w = g_font.h = 512;
+        g_font.fmt = PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED;
+        g_font_pad = FONT_PAD;
+    }
+    free(tex);
+    printf("theme: font edge %d, %d px, #%08lX\n", style, n, (unsigned long)c);
 }
 
 /* Load what a theme folder has; a file found replaces the one loaded before
@@ -554,6 +714,7 @@ void theme_load(void)
     layout_defaults(&g_theme);
     play_boxes(&g_theme);
     load_dir("/rd/THEME");
+    font_apply_edge();
 }
 
 /* Normal mode: a THEME folder on the SD card, the disc or the PC
@@ -562,13 +723,17 @@ void theme_load_external(void)
 {
     static const char *dirs[] = { "/pc/THEME", "/cd/THEME", "/sd/THEME" };
     unsigned i;
+    int found = 0;
     for (i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
     {
         DIR *d = opendir(dirs[i]);
         if (!d) continue;
         closedir(d);
         load_dir(dirs[i]);
+        found = 1;
     }
+    if (found)
+        font_apply_edge();                  /* their FONT or THEME.INI */
 }
 
 int theme_draw_background(int screen, float z)
@@ -695,11 +860,16 @@ void theme_text_begin(float z)
 void theme_text(float x, float y, float size, uint32_t argb, const char *str)
 {
     const unsigned char *s = (const unsigned char *)str;
-    float cell = FONT_CELL * size / 16.0f, uv = FONT_CELL / 512.0f;
+    /* the cell drawn: the glyph and its edge; a redrawn atlas has the glyph
+       g_font_pad px into the cell, the edge all around it */
+    int span = g_font_pad ? 16 + 2 * g_font_pad : FONT_CELL;
+    float cell = span * size / 16.0f, uv = span / 512.0f, off = g_font_pad * size / 16.0f;
     pvr_vertex_t v;
 
     if (!g_font.tex || !s)
         return;
+    y -= off;
+    x -= off;
     v.oargb = 0;
     v.z = g_text_z;
     v.argb = argb;

@@ -16,6 +16,10 @@
  * See themes/README.md.
  */
 
+/* [theme] font_edge: the font's own edge (as drawn in FONT), a drop shadow,
+   an outline, or none */
+enum { FONT_EDGE_FONT, FONT_EDGE_SHADOW, FONT_EDGE_OUTLINE, FONT_EDGE_NONE };
+
 /* Button / list icons (BTN_A.PVR, ... in the theme folder) */
 enum
 {
@@ -32,6 +36,8 @@ typedef struct
 typedef struct
 {
     int       font_size;                    /* px per character (atlas glyphs: 16) */
+    int       font_edge, font_edge_size;    /* FONT_EDGE_*, 1-3 px (see theme.c) */
+    uint32_t  font_edge_color;              /* outline / shadow colour */
     uint32_t  text, dim, light, highlight, error, ok, bar;   /* 0xAARRGGBB */
     uint32_t  lcd_on, lcd_off, bezel;
     uint32_t  name;                         /* a program's name in a menu hint */
