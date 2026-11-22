@@ -2795,7 +2795,7 @@ static void apply_layout(void)
  * skips to the fade-out.
  */
 #define SPLASH_FADE_MS  350
-#define SPLASH_HOLD_MS  1300
+#define SPLASH_HOLD_MS  2300                /* 3 s in all with the two fades */
 
 static uint32_t read_pads(void);
 
