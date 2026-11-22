@@ -981,12 +981,12 @@ static void draw_text_layer(void)
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_popup_x, g_popup_y, g_popup_x + g_popup_w,
              g_popup_y + g_popup_h, 0, 0, g_theme.popup, 3.5f);
     }
-    if (g_notice_w > 0)     /* notice: frame, then its inside */
+    if (g_notice_w > 0)     /* notice: frame, then its inside, opaque (short: must read at once) */
     {
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_notice_x - 2, g_notice_y - 2, g_notice_x + g_notice_w + 2,
-             g_notice_y + g_notice_h + 2, 0, 0, g_theme.popup_border, 3.6f);
+             g_notice_y + g_notice_h + 2, 0, 0, g_theme.popup_border | 0xFF000000u, 3.6f);
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_notice_x, g_notice_y, g_notice_x + g_notice_w,
-             g_notice_y + g_notice_h, 0, 0, g_theme.popup, 3.7f);
+             g_notice_y + g_notice_h, 0, 0, g_theme.popup | 0xFF000000u, 3.7f);
     }
     if (g_bar_y >= 0)       /* highlight bar behind the selected list row */
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_theme.bar_x, g_bar_y - 1, g_theme.bar_x + g_theme.bar_w,
