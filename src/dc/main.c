@@ -1528,10 +1528,40 @@ static void draw_progress_bar(void)
 }
 
 /*
- * End-of-copy beep, mixed into the sound stream by audio_cb(): two rising
- * notes when the copy is verified, one low note when it failed. Played even
- * with the emulator sound off (it is the menu's feedback, not the VMU's).
+ * End-of-copy beep, only with the sound on. It comes from the VMU that
+ * received the copy, as Dreamcast games do (vmu_beep_raw: one short beep when
+ * the copy is verified, three when it failed), or, for a memory card without
+ * a beeper, from the TV: mixed into the sound stream by audio_cb(), two
+ * rising notes or one low note.
  */
+#define VBEEP_TONE   0x000065F0u            /* period 0xF0, the KOS example's beep */
+#define VBEEP_ON_MS  120
+#define VBEEP_GAP_MS 90
+static int      g_vbeep_port = -1, g_vbeep_unit, g_vbeep_count, g_vbeep_on;
+static uint64_t g_vbeep_t0;
+
+/* Called every frame: turns the VMU's beeper on and off on time */
+static void vmu_beep_poll(void)
+{
+    maple_device_t *dev;
+    uint64_t t;
+    int k, want;
+    if (g_vbeep_port < 0)
+        return;
+    dev = maple_enum_dev(g_vbeep_port, g_vbeep_unit);
+    if (!dev || !(dev->info.functions & MAPLE_FUNC_CLOCK))
+    {
+        g_vbeep_port = -1;                  /* unplugged meanwhile */
+        return;
+    }
+    t = timer_ms_gettime64() - g_vbeep_t0;
+    k = (int)(t / (VBEEP_ON_MS + VBEEP_GAP_MS));
+    want = k < g_vbeep_count && t % (VBEEP_ON_MS + VBEEP_GAP_MS) < VBEEP_ON_MS;
+    if (want != g_vbeep_on && vmu_beep_raw(dev, want ? VBEEP_TONE : 0) == MAPLE_EOK)
+        g_vbeep_on = want;                  /* else (busy) again next frame */
+    if (k >= g_vbeep_count && !g_vbeep_on)
+        g_vbeep_port = -1;
+}
 
 static void beep_tone(int *pos, int hz, int ms, int amp)
 {
@@ -1563,12 +1593,37 @@ static void beep(int ok)
     g_beep_len = pos;
 }
 
+/* The end of a copy to dev: a beep there (or on the TV), sound on only */
+static void copy_beep(maple_device_t *dev, int ok)
+{
+    if (g_muted)
+        return;
+    if (!dev || !(dev->info.functions & MAPLE_FUNC_CLOCK))
+    {
+        beep(ok);                           /* no beeper: the TV */
+        return;
+    }
+    if (g_vbeep_port >= 0 && g_vbeep_on)    /* one still beeping: stop it first */
+    {
+        maple_device_t *old = maple_enum_dev(g_vbeep_port, g_vbeep_unit);
+        if (old)
+            vmu_beep_raw(old, 0);
+    }
+    g_vbeep_port = dev->port;
+    g_vbeep_unit = dev->unit;
+    g_vbeep_count = ok ? 1 : 3;
+    g_vbeep_on = 0;
+    g_vbeep_t0 = timer_ms_gettime64();
+    vmu_beep_poll();
+}
+
 /* One frame: sound, LCD, background, VMU screen, text. Also called while
    the VMU is being written (progress), from the vmu_block_* wrappers. */
 static void render_frame(void)
 {
     if (g_stream != SND_STREAM_INVALID)
         snd_stream_poll(g_stream);
+    vmu_beep_poll();
 
     pvr_wait_ready();
     if (g_playing)
@@ -1626,7 +1681,7 @@ static void do_copy(void)
         g_prog_active = 0;
         snprintf(c->line[2], sizeof c->line[2], "Write failed (error %d).", rv);
         strcpy(c->line[3], "");
-        beep(0);
+        copy_beep(c->dev, 0);
         return;
     }
     /* Read it back to be sure */
@@ -1646,7 +1701,7 @@ static void do_copy(void)
         c->ok = 1;
     }
     printf("copy: %d block transfers (estimate %d)\n", g_prog_done, g_prog_total);
-    beep(c->ok);
+    copy_beep(c->dev, c->ok);
     free(back);
 }
 
@@ -2799,6 +2854,12 @@ static void leave(void)
     if (g_playing)
         save_stop(&g_vmu);
     clear_real_vmus();
+    if (g_vbeep_port >= 0 && g_vbeep_on)    /* never leave a VMU beeping */
+    {
+        maple_device_t *dev = maple_enum_dev(g_vbeep_port, g_vbeep_unit);
+        if (dev)
+            vmu_beep_raw(dev, 0);
+    }
     if (g_stream != SND_STREAM_INVALID)
     {
         snd_stream_stop(g_stream);

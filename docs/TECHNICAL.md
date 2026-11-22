@@ -48,11 +48,18 @@ The build needs KallistiOS' ports libpng and zlib (theme PNGs at runtime):
 make                                        # normal mode: build/potatodc.elf
 make cdi                                    # + build/potatodc.cdi, cd_root/ (if present) on the disc (/cd)
 make cdi CD_DIR=path/to/vms                 # same, with another folder of VMS/DCI files on the disc
-make VMS=cd_root/roms/PNA.VMS cdi                # standalone mode
+make VMS=cd_root/roms/PNA.VMS cdi           # standalone mode
 make VMS=... GINBOOT=.../1ST_READ.BIN bin   # build/POTATODC.BIN for a Ginsu disc
 make test                                   # PC test tools (build/test/), runs the BIOS checks
 make clean
 ```
+
+`cd_root/` (not in the repository, see `.gitignore`) is the disc's root as
+`make cdi` builds it (`CD_DIR ?= $(wildcard cd_root)`, passed to mkdcdisc as
+`-D`): `roms/` (programs; `enter_roms_folder()` opens it when `/cd` is
+chosen), `bios/` (dumps, read by `load_bios()`), an optional `THEME/`
+(`theme_load_external()`), anything else as plain files. `CD_DIR=` (empty)
+for none.
 
 Other options: `THEME=dir` (or `THEME=` for none), `MAIN=` / `FONT=`,
 `BIOS=dump.bin`, `IDE=1`; see the top of the `Makefile`. Run `make clean`
@@ -278,9 +285,13 @@ replaced), data files need enough free blocks and a directory slot. The file
 is read back and compared. While it is written and verified the screen shows a
 percentage and a progress bar: KOS' `vmu_block_write()` and `vmu_block_read()`
 are wrapped at link time (`-Wl,--wrap`, see the `Makefile`), so every 512-byte
-block moves the progress and draws a frame. At the end a short beep plays
-through the TV (two rising notes = verified, one low note = failed), even with
-the emulator sound off. If the VMI says "data" but the VMS is laid out as a
+block moves the progress and draws a frame. At the end, with the sound on
+only, the target VMU beeps (`copy_beep()`: `vmu_beep_raw()` with the KOS
+example's tone `0x000065F0`, once = verified, three times = failed; switched
+on and off by `vmu_beep_poll()` every frame, stopped by `leave()`). A memory
+card without `MAPLE_FUNC_CLOCK` gets the TV beep instead (two rising notes =
+verified, one low note = failed). Game sound stays on the TV: a plugged-in VMU
+runs on its 6 MHz clock, so its beep command cannot go below about 3.9 kHz. If the VMI says "data" but the VMS is laid out as a
 game (interrupt vectors at 0, header at `$200`), it is installed as a game:
 that is why PNA (Paranoia) never ran from the VMU, its VMI marks it as a data
 file.

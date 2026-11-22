@@ -21,7 +21,7 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
 - Sound emulation, and the VMU's status icons (file, game, clock, flash) displayed under the screen
 - Mirrors the game display to every VMU connected to a controller (slots A1, B1, C1, D1);
   while no program runs, they show the PotatoDC icon (the theme's `VMUICON.bmp`), and they are blanked when you exit
-- Copies programs to a real VMU, featuring a progress bar and a chime when done
+- Copies programs to a real VMU, featuring a progress bar and a beep from the VMU when done
 - Preserves your game progress on a real VMU, just like a normal save
 - Themes: background, font, button icons, colours, layout, and splash screen
   can all be customized (see [themes/README.md](themes/README.md)); themes can
@@ -33,7 +33,8 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
 ## Getting started
 
 1. Build `build/potatodc.cdi` (see [Building](#building)), or use a pre-built disc image.
-2. Place the VMU programs you want to play **on the disc** (see [Building](#building)), or on
+2. Place the VMU programs you want to play **on the disc** (in `cd_root/roms` before building,
+   see [What goes on the disc](#what-goes-on-the-disc-cd_root)), or on
    an **SD card** if your Dreamcast has an SD card adapter.
 3. Burn the image or launch it with your preferred loader (GDEMU, MODE, etc.).
 4. After the splash screen, select a storage device (`/cd` for the disc, `/sd` for the
@@ -95,8 +96,10 @@ the same menu (defaults to Auto: the first one found). PotatoDC validates the ta
 anything: that it is formatted,
 that there is enough free space, and that it doesn't already hold another game (a VMU
 holds only one game at a time). Press A to write or B to cancel. The screen
-shows the progress bar, the written data is verified, and a short chime indicates
-it is done (two rising notes) or that it failed (one low note).
+shows the progress bar and the written data is verified. With the sound on, the VMU that
+received the copy then beeps, as with Dreamcast games: once when it is done, three
+times when it failed (a memory card without a beeper: two rising notes or one low note
+on the TV instead).
 
 You can then start the game on the VMU itself, from its game mode. If you copy the
 currently running program, your progress is copied with it.
@@ -171,6 +174,25 @@ make VMS=path/to/game.VMS cdi         # a single-program autoboot disc: boots di
 make THEME=themes/mytheme cdi         # builds with another theme
 make clean
 ```
+
+### What goes on the disc: `cd_root/`
+
+`make cdi` copies the `cd_root/` folder at the repository root, when there is one, to the
+root of the disc (`/cd`). Create it yourself; it is not part of the repository (`.gitignore`),
+since it is meant for your own files:
+
+```
+cd_root/
+  roms/            VMU programs (.VMS with their .VMI, .DCI, .VMU images); /cd opens
+                   straight into this folder
+  bios/            official VMU BIOS dumps (*.bin), if you have any; the BIOS
+                   option of the START menu offers each of them
+  THEME/           a theme to try without rebuilding, optional (see "Using your own
+                   theme without rebuilding" above)
+```
+
+Any other files and folders work too: everything is shown in the file browser under `/cd`.
+`CD_DIR=folder` uses another folder instead, and `CD_DIR=` (empty) puts nothing on the disc.
 
 More options (official BIOS embedding, test builds, the Intro Collection exit) and
 full details on how PotatoDC works are in
