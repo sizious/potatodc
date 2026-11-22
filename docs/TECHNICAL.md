@@ -36,6 +36,7 @@ Internal architecture of PotatoDC, instructions for building and testing, and co
 | `tools/stage_theme.sh` | Prepares and converts theme assets for embedding into the romdisk |
 | `tools/vms2dci.py` | Bidirectional converter between VMS (+VMI) and DCI format (`-d`) |
 | `tools/make_template.py`, `tools/make_trigger_icons.py` | Generates visual layout templates and L/R analog trigger icon textures |
+| `tools/make_font.py` | Draws the font atlas (`FONT.png`) from the Topaz a500 TTF (Pillow, fontTools): white glyphs, PotatoDC adds the outline; `--shadow` bakes a black +2,+2 shadow instead |
 | `tools/ginboot_inv.py` | Inverts GinBoot binary bits to prevent false signature matches during build packaging |
 | `tools/make_test_disc.sh` | Builds a standalone Ginsu test disc image (see below) |
 
@@ -162,6 +163,21 @@ memory has no room for a second set of 640x480 backgrounds). PNGs are decoded wi
 size stretched; `FONT` 512x512 and icons (power-of-two sizes) as ARGB4444. All
 are uploaded non-twiddled. Other sizes are skipped with a message on the serial
 console.
+
+**Font outline.** `FONT` holds white glyphs only (`themes/default/font.png`, made by
+`tools/make_font.py`); PotatoDC draws the dark edge itself, as on a TV
+(composite, S-Video, RGB) a light letter on a light panel is only readable with a dark
+border wide enough to survive the picture's blur. While `FONT` loads (PNG or
+PVR, twiddled or not), its white pixels are kept as a 512x512 bit mask; once the theme's files and
+`THEME.INI` are all loaded (`font_apply_edge`, after `/rd/THEME`, and again only if a
+`THEME` folder is found), the atlas is redrawn from that mask: each glyph moved 3 px
+(`FONT_PAD`) into its 24x24 cell, then an outline (rounded, `font_edge_size` px, the
+default 2 px black), a +n,+n shadow, or nothing around it in `font_edge_color`, and
+uploaded as ARGB4444. `theme_text` then draws a 22x22 cell 3 px up and left of each character.
+The graphics characters 0xB0-0xDF get no edge, so they still tile. The edge is
+tinted by the text colour like the letter (vertex colour, `MODULATE`), so a dark edge stays
+dark under any colour. `font_edge = font` keeps `FONT` as drawn (18x18 cells, for a font
+with its own edge, such as Manifest's with its baked shadow).
 
 ## Leaving PotatoDC
 

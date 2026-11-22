@@ -23,7 +23,9 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
   while no program runs, they show the PotatoDC icon (the theme's `VMUICON.bmp`), and they are blanked when you exit
 - Copies programs to a real VMU, featuring a progress bar and a beep from the VMU when done
 - Preserves your game progress on a real VMU, just like a normal save
-- Themes: background, font, button icons, colours, layout, and splash screen
+- Text readable on a TV: the letters get a dark outline (2 px black by default), which stays
+  visible through the blur of a composite, S-Video or RGB picture
+- Themes: background, font (and its outline), button icons, colours, layout, and splash screen
   can all be customized (see [themes/README.md](themes/README.md)); themes can
   also be loaded directly from the disc or an SD card, as PNG or PVR images
 - Can be built as a single-program autoboot disc, for example
