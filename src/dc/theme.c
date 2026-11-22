@@ -7,8 +7,8 @@
  *              twiddled RGB565, is taken too), stretched over the 640x480 screen;
  *   FONT.PVR   512x512 twiddled ARGB4444 atlas, Manifest layout: 24x24 cells,
  *              21 per row, codes 32..255 (cell = code - 32), each glyph 16x16
- *              plus a baked 2 px black shadow, white on transparent so the
- *              vertex colour tints it.
+ *              white on transparent so the vertex colour tints it; PotatoDC
+ *              adds its edge ([theme] font_edge, see font_apply_edge).
  *
  * plus button icons (BTN_*.PVR, 32x32) and THEME.INI (layout, colours).
  * They are read from the romdisk folder /rd/THEME (and in normal mode a
@@ -38,13 +38,14 @@ static int draw_fullscreen(const pvr_image *im, float z);
 
 #define FONT_PITCH   24
 #define FONT_COLS    (512 / FONT_PITCH)
-#define FONT_CELL    18     /* glyph 16 + shadow 2 */
+#define FONT_CELL    18     /* drawn as is (font_edge = font): glyph 16 + a 2 px edge */
 #define FONT_FIRST   32
 
 /*
  * Font edge ([theme] font_edge): the glyphs of FONT (its white pixels) are
- * kept as a mask while it loads; when THEME.INI asks for a shadow, an outline
- * or no edge, the atlas is redrawn from that mask, each glyph moved FONT_PAD px
+ * kept as a mask while it loads, and the atlas is redrawn from that mask with
+ * an outline (the default), a shadow or no edge; font_edge = font keeps FONT
+ * as drawn instead, for a font with an edge of its own. When redrawn, each glyph moved FONT_PAD px
  * into its cell so an outline fits on its left and top too (g_font_pad).
  * The graphics characters 0xB0-0xDF never get an edge, so they still tile.
  */
@@ -184,7 +185,7 @@ static void layout_defaults(theme_layout *t)
 
     memset(t, 0, sizeof *t);
     t->font_size = 16;
-    t->font_edge = FONT_EDGE_FONT;
+    t->font_edge = FONT_EDGE_OUTLINE;
     t->font_edge_size = 2;
     t->font_edge_color = 0xFF000000;
     t->text     = 0xFFFFFFFF;
@@ -315,7 +316,8 @@ static void load_ini(const char *path)
             else if (!strcmp(k, "font_edge"))
                 g_theme.font_edge = !strcmp(v, "shadow") ? FONT_EDGE_SHADOW
                                   : !strcmp(v, "outline") ? FONT_EDGE_OUTLINE
-                                  : !strcmp(v, "none") ? FONT_EDGE_NONE : FONT_EDGE_FONT;
+                                  : !strcmp(v, "none") ? FONT_EDGE_NONE
+                                  : !strcmp(v, "font") ? FONT_EDGE_FONT : g_theme.font_edge;
             else if (!strcmp(k, "font_edge_size")) g_theme.font_edge_size = n;
             else if (!strcmp(k, "font_edge_color")) g_theme.font_edge_color = parse_color(v);
         }
@@ -561,8 +563,9 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
 }
 
 /* Redraw the font atlas with THEME.INI's edge (see FONT_PAD), once the
-   theme's files and THEME.INI are all loaded. FONT_EDGE_FONT after a redrawn
-   atlas (another THEME.INI) gives the stock edge back: a 2 px black shadow. */
+   theme's files and THEME.INI are all loaded. FONT_EDGE_FONT for a FONT
+   already redrawn (a THEME folder's THEME.INI, without a FONT of its own):
+   its white pixels only, all that is left of it. */
 static void font_apply_edge(void)
 {
     int style = g_theme.font_edge, n = g_theme.font_edge_size;
@@ -576,9 +579,7 @@ static void font_apply_edge(void)
     {
         if (!g_font_pad)
             return;                         /* the FONT as drawn is there */
-        style = FONT_EDGE_SHADOW;
-        n = 2;
-        c = 0xFF000000;
+        style = FONT_EDGE_NONE;
     }
     tex = (uint16_t *)memalign(32, 512 * 512 * 2);
     if (!tex)

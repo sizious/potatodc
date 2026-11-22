@@ -9,10 +9,15 @@ Atlas: 512x512 RGBA, cell pitch 24, 21 columns, glyphs for codes 32..255.
                symbols are drawn procedurally on the logical 8x8 grid;
                letters and symbols present in the TTF use the same
                pipeline as ASCII. Unsupported codes stay transparent.
-Text glyphs get a baked drop shadow (opaque black, offset +2,+2).
-Graphics glyphs (0xB0-0xDF) get NO shadow so runs of blocks/lines tile
-seamlessly and shades keep their transparency holes.
+Glyphs are white on transparent, with no edge: PotatoDC adds it when it loads
+the font ([theme] font_edge in THEME.INI: a 2 px black outline by default).
+--shadow bakes the old drop shadow instead (opaque black, offset +2,+2), for
+a theme with font_edge = font. Graphics glyphs (0xB0-0xDF) never get one, so
+runs of blocks/lines tile seamlessly and shades keep their transparency holes.
+
+Usage: make_font.py [--shadow]   (writes FONT.png)
 """
+import sys
 from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
 
@@ -21,6 +26,7 @@ PITCH   = 24
 GLYPH   = 16            # glyph advance basis (8x8 Topaz doubled)
 SHADOW  = 2             # drop shadow offset (1 Topaz pixel doubled)
 CELL    = GLYPH + SHADOW
+BAKE_SHADOW = '--shadow' in sys.argv[1:]
 COLS    = TEX // PITCH  # 21
 FIRST, LAST = 32, 255
 
@@ -178,7 +184,7 @@ for code in range(FIRST, LAST + 1):
     covered.append(code)
 
     cell = Image.new('RGBA', (CELL, CELL), (0, 0, 0, 0))
-    if not is_gfx:
+    if BAKE_SHADOW and not is_gfx:
         # shadow first (opaque black, offset +2,+2)...
         cell.paste((0, 0, 0, 255), (SHADOW, SHADOW), mask)
     # ...then the white glyph on top

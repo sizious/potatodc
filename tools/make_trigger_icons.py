@@ -3,7 +3,7 @@
 make_trigger_icons.py FONT.(png|PVR) OUTDIR - draw BTN_L.png and BTN_R.png.
 
 32x32 icons in the style of Manifest's buttons: a grey trigger shape with a
-white letter taken from the theme's own font atlas (with its baked shadow).
+white letter taken from the theme's own font atlas (its edge, if it has one baked in).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

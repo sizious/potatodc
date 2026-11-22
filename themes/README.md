@@ -59,7 +59,7 @@ while `default/THEME.INI` specifies `MENU`, `ABOUT`, and distinct screen section
 
 | Section | Keys |
 |---|---|
-| `[theme]` | `font_size` (pixels per character; atlas glyphs are 16 px). `font_edge`: the dark edge around the letters, which keeps them readable on a light background: `font` (the default: as drawn in `FONT`), `outline`, `shadow` (down and right) or `none`. `font_edge_size`: 1 to 3 px (default 2). `font_edge_color`: `#RRGGBB` or `#AARRGGBB` (default black). The edge is multiplied by the text colour like the rest of the letter, so keep it dark. For any value but `font`, PotatoDC redraws the edge from the font's white pixels; the graphics characters 0xB0-0xDF get none |
+| `[theme]` | `font_size` (pixels per character; atlas glyphs are 16 px). `font_edge`: the dark edge PotatoDC draws around the letters, which keeps them readable on a light background (and on a TV): `outline` (the default), `shadow` (down and right), `none`, or `font` (the `FONT` image as drawn, for a font with its own edge). `font_edge_size`: 1 to 3 px (default 2). `font_edge_color`: `#RRGGBB` or `#AARRGGBB` (default black). The edge is multiplied by the text colour like the rest of the letter, so keep it dark. The edge is drawn around the font's white pixels; the graphics characters 0xB0-0xDF get none |
 | `[colors]` | `text`, `dim`, `light`, `highlight`, `error`, `ok`, `bar` (list highlight bar; alpha transparency recommended), `lcd_off` (VMU LCD background), `lcd_on` (VMU active pixels; grayscale shades blend between on and off), `bezel`, `name` (program and file titles highlighted within text: menu hints, copy dialogs, "File:" lines), `entry` ("File:", "Device", "Folder", "Parent folder" in the description panel; default: `dim`), `popup` and `popup_border` (confirmation box: inside, 2 px frame), `popup_text` (its question; default: `text`), `version` ("Ver. YYYYMMDD" on the splash screen; default: `text`) |
 | `[title]` | Header display (directory path or program title): `x`, `y`, `cols`, `size` |
 | `[list]` | File list browser: `x`, `y`, `cols`, `rows`, `row_height`, `size`, `bar_x`, `bar_width`, `cursor_x` (-1 disables cursor), `arrows_x` (-1 disables arrows), `arrow_up_y`, `arrow_down_y` |
@@ -87,7 +87,10 @@ Keep all critical visual elements within x: 32-608, y: 24-456, as CRT displays c
 
 512x512 atlas arranged into 24x24 pixel cells (21 cells per row), covering ASCII codes 32 through 255
 in sequential order (cell index = ASCII code - 32, starting top-left). Each glyph occupies 16x16 pixels
-at the top-left of its cell, rendered in white with an opaque black 2 px drop shadow (offset +2, +2)
-on a transparent background; PotatoDC dynamically tints the white pixels using the theme's text color.
+at the top-left of its cell, in white on a transparent background; PotatoDC tints the white pixels
+with the theme's text colour. Draw no edge around the letters: PotatoDC adds it (a 2 px black
+outline by default, see `font_edge` above). A font with its own edge drawn in (such as an older
+font with a black shadow at +2, +2) needs `font_edge = font`, else that edge is replaced.
+`tools/make_font.py` makes the default font (`--shadow` adds the old shadow).
 Characters 127-255 follow IBM Code Page 437.
 Run `python tools/png2pvr.py topng FONT.PVR FONT.png` to convert an existing PVR font back to editable PNG format.
