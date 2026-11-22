@@ -26,7 +26,7 @@ Internal architecture of PotatoDC, instructions for building and testing, and co
 | `src/dc/main.c` | Dreamcast frontend: operating mode management, file browser, UI screens, splash animation, VMU copying, and real-time VMU LCD mirroring |
 | `src/dc/theme.c` | Theme engine: `THEME.INI` parsing, PVR texture loading, font atlas rendering, and icon management |
 | `src/dc/save.c` | Save game management and physical VMU persistence |
-| `src/dc/version.c` | "Ver. YYYYMMDD" from the build date (`__DATE__`), shown in the credits; compiled on every build |
+| `src/dc/version.c` | "v1.000 (YYYYMMDD)": the Makefile's `VERSION` and the build date (also the disc's IP.BIN product version and release date), shown on the splash and About screens; compiled on every build |
 | `src/dc/platform.c`, `src/dc/exitgo.s` | Filesystem mount management and exit loaders (GinBoot hand-off mechanism) |
 | `test/vmurun.c` | Headless execution runner: produces PNG frame contact sheets, WAV audio captures, and raw LCD frame logs |
 | `test/vmubatch.c` | Automated batch test runner: executes test suites headless with single-line status summaries (execution state, freeze detection, blank frames, sound, flash writes) |

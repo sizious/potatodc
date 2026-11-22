@@ -2332,7 +2332,7 @@ static void add_credit(const char *s, int cols)
         strcpy(g_credit_lines[g_ncredits++], lines[i]);
 }
 
-/* The theme puts "PotatoDC Ver. ..." at a fixed place on the About screen
+/* The theme puts "PotatoDC v1.000 (...)" at a fixed place on the About screen
    ([about] version_x >= 0), instead of the first line of the credits */
 static int credits_version_fixed(void)
 {
@@ -2374,7 +2374,7 @@ static int about_status_fixed(void)
 static void build_credits(int cols)
 {
     static const char *const base[] = {
-        "PotatoDC",                         /* + " Ver. YYYYMMDD", see below */
+        "PotatoDC",                         /* + " v1.000 (YYYYMMDD)", see below */
         "A Visual Memory Unit (VMU) emulator for the Sega Dreamcast released under the MIT license.",
         "",
         "Emulator core based on DreamPotato by Rikki Gibson (rikkigibson.github.io).",
@@ -3016,7 +3016,7 @@ static uint32_t read_pads(void);
 
 /* The splash screen's text: the version always ([version] in THEME.INI),
    the title too when the theme has no SPLASH image */
-/* "Ver. ..." on the splash screen: [colors] version, else text */
+/* "v1.000 (...)" on the splash screen: [colors] version, else text */
 #define VERSION_COLOR (g_theme.version_color ? g_theme.version_color : g_theme.text)
 
 static void splash_text(int image)
@@ -3295,7 +3295,7 @@ int main(int argc, char **argv)
     if (g_stream != SND_STREAM_INVALID)
         snd_stream_start(g_stream, AUDIO_RATE, 0);
 
-    printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast (%s)\n", potato_version());
+    printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast, %s\n", potato_version());
     g_standalone = find_embedded(&g_cur) || find_external(&g_cur);
     if (g_standalone)
     {

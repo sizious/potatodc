@@ -198,6 +198,7 @@ environment. From the KallistiOS shell, at the repository root:
 make cdi                              # build/potatodc.cdi (includes cd_root/ on the disc, if present)
 make cdi CD_DIR=path/to/my/vmu/files  # includes another folder of VMU programs on the disc
 make VMS=path/to/game.VMS cdi         # a single-program autoboot disc: boots directly into that game
+make cdi VERSION=1.001                # another version number (default: VERSION in the Makefile)
 make THEME=themes/mytheme cdi         # builds with another theme
 make clean
 ```

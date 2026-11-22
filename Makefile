@@ -22,6 +22,8 @@
 #   make cdi                      also build build/potatodc.cdi (mkdcdisc); the
 #                                 contents of CD_DIR (default cd_root/, if present) go on the disc
 #   make bin                      also build build/POTATODC.BIN (plain binary for Ginsu)
+#   make ... VERSION=1.001        version number (default below): "v1.001 (YYYYMMDD)"
+#                                 on screen, V1.001 in the disc's IP.BIN
 #   make test                     build the PC test tools (build/test/) and run hletest
 #   make clean
 #
@@ -34,6 +36,11 @@
 #
 # Everything the build makes goes to build/.
 #
+
+# PotatoDC's version, shown as "v1.000 (YYYYMMDD)" (the build date) and put
+# in the disc's IP.BIN (product version V1.000, release date YYYYMMDD)
+VERSION    = 1.000
+BUILD_DATE := $(shell date +%Y%m%d)
 
 B       = build
 TARGET  = $(B)/potatodc.elf
@@ -87,8 +94,9 @@ $(B)/%.o: src/%.c
 	@mkdir -p $(dir $@)
 	kos-cc $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
-# version.c holds the build date ("Ver. YYYYMMDD"): compiled on every build
+# version.c holds the version and the build date: compiled on every build
 $(B)/dc/version.o: FORCE
+$(B)/dc/version.o: CPPFLAGS += -DPOTATO_VERSION='"$(VERSION)"' -DPOTATO_DATE='"$(BUILD_DATE)"'
 
 $(B)/%.o: src/%.s
 	@mkdir -p $(dir $@)
@@ -141,7 +149,8 @@ bin: all
 	$(KOS_OBJCOPY) -R .stack -O binary $(TARGET) $(B)/POTATODC.BIN
 
 cdi: all
-	$(MKDCDISC) --allow-overwrite -e $(TARGET) -o $(B)/potatodc.cdi -n "POTATODC" -a "SIZIOUS" -N \
+	$(MKDCDISC) --allow-overwrite -e $(TARGET) -o $(B)/potatodc.cdi -n "POTATODC" -a "SIZIOUS" \
+		-P V$(VERSION) -r $(BUILD_DATE) -N \
 		$(if $(CD_DIR),-D "$(CD_DIR)")
 
 run: $(TARGET)

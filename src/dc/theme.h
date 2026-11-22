@@ -44,7 +44,7 @@ typedef struct
     uint32_t  entry;                        /* "Device", "Folder" ... under the list; 0 = dim */
     uint32_t  popup, popup_border;          /* confirmation box: inside, 2 px frame */
     uint32_t  popup_fg;                     /* its question ([colors] popup_text); 0 = text */
-    uint32_t  version_color;                /* "Ver. ..." on the splash screen; 0 = text */
+    uint32_t  version_color;                /* "v1.000 (...)" on the splash screen; 0 = text */
     int       popup_x, popup_y, popup_w, popup_h;
     theme_box popup_text;                   /* its question, wrapped */
     theme_box title;                        /* path / program name */
@@ -58,7 +58,7 @@ typedef struct
     theme_box credits;                      /* credits text ([list] for keys not set) */
     int       credits_arrows_x, credits_arrow_up_y, credits_arrow_down_y;
     int       credits_title, credits_help;  /* 0 = no title / help bar on the credits screen */
-    int       credits_ver_x, credits_ver_y, credits_ver_size;  /* "PotatoDC Ver. ..." fixed there;
+    int       credits_ver_x, credits_ver_y, credits_ver_size;  /* "PotatoDC v1.000 (...)" fixed there;
                                                x -1 = first line of the scrolling text instead */
     theme_box copy;                         /* copy to VMU text */
     int       lcd_x, lcd_y, lcd_bezel;      /* lcd_x -1 = centred */
@@ -68,7 +68,7 @@ typedef struct
     uint32_t  prog_color, prog_back;        /* progress bar: done part, the rest */
     theme_box help;                         /* help bar: x, y of the first icon, size = text */
     int       help_icon, help_gap;          /* icon size, space between items */
-    theme_box version;                      /* "Ver. YYYYMMDD" on the splash screen; lines 0 = none */
+    theme_box version;                      /* "v1.000 (YYYYMMDD)" on the splash screen; lines 0 = none */
     theme_box about_status;                 /* About: "File: ...", "BIOS: ...", "Exit: ...";
                                                lines 0 = in the credits text instead */
 } theme_layout;
