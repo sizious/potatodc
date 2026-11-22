@@ -59,6 +59,9 @@ build/
 out/
 
 # Not for the repository: Sega VMU BIOS dumps, commercial VMU games and
-# third-party demos (samples/ is only used for testing)
+# third-party demos (cd_root/ is only used for testing)
 roms/
-samples/
+cd_root/
+
+# Logs (emulators, image tools)
+*.log

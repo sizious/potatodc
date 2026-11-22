@@ -8,7 +8,7 @@
 #  PotatoDC again. Borrows GinBoot, IP.BIN, GINXFER.BIN and SPLASH.PVR from
 #  the menu disc.
 #
-#    MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh samples/PNA.VMS
+#    MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh cd_root/roms/PNA.VMS
 #
 #  EXTERNAL=1: the program is not built in. PotatoDC is copied as NAME.BIN
 #  next to the file (NAME.VMS + NAME.VMI, NAME.DCI or NAME.VMU) and finds it
@@ -20,7 +20,7 @@ MENU_DISC=${MENU_DISC:-/c/Katana/Projects/dreamagain-intro-collection/Manifest/d
 GINBOOT_BIN=${GINBOOT_BIN:-/c/Katana/Projects/dreamagain-intro-collection/GinBoot/exe/GinBoot.bin}  # build GinBoot first
 BINHACK64=${BINHACK64:-/opt/extra/binhack64/binhack64.exe}
 MKDCDISC=${MKDCDISC:-/opt/extra/mkdcdisc/mkdcdisc.exe}
-VMS=${1:-samples/PNA.VMS}
+VMS=${1:-cd_root/roms/PNA.VMS}
 OUT=build/testdisc
 
 fail() { echo "make_test_disc: $*" >&2; exit 1; }

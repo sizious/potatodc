@@ -3,7 +3,7 @@
 #
 #   make                          normal mode: file browser (/cd, /pc, /sd),
 #                                 exit to dcload if attached, else the BIOS menu
-#   make VMS=samples/PNA.VMS      standalone mode: that file (.VMS and its .VMI,
+#   make VMS=cd_root/roms/PNA.VMS      standalone mode: that file (.VMS and its .VMI,
 #                                 or a .DCI) goes in the romdisk and starts at once
 #   make ... GINBOOT=path/1ST_READ.BIN
 #                                 exit starts that GinBoot (the menu disc's own,
@@ -20,7 +20,7 @@
 #                                 default: the probe hangs Demul (and talks to the
 #                                 GD-ROM's bus on consoles without an IDE mod)
 #   make cdi                      also build build/potatodc.cdi (mkdcdisc); the
-#                                 contents of CD_DIR (default samples/, if present) go on the disc
+#                                 contents of CD_DIR (default cd_root/, if present) go on the disc
 #   make bin                      also build build/POTATODC.BIN (plain binary for Ginsu)
 #   make test                     build the PC test tools (build/test/) and run hletest
 #   make clean
@@ -72,8 +72,8 @@ THEME ?= themes/default
 
 # The disc also carries the VMS/DCI files the browser shows under /cd (normal
 # mode): CD_DIR's contents go to the disc root. CD_DIR= (empty) for none.
-# Default: samples/ when it exists (it is not in the repository).
-CD_DIR ?= $(wildcard samples)
+# Default: cd_root/ when it exists (it is not in the repository).
+CD_DIR ?= $(wildcard cd_root)
 
 MKDCDISC ?= /opt/extra/mkdcdisc/mkdcdisc.exe
 
@@ -141,7 +141,7 @@ bin: all
 	$(KOS_OBJCOPY) -R .stack -O binary $(TARGET) $(B)/POTATODC.BIN
 
 cdi: all
-	$(MKDCDISC) --allow-overwrite -e $(TARGET) -o $(B)/potatodc.cdi -n "POTATODC" -N \
+	$(MKDCDISC) --allow-overwrite -e $(TARGET) -o $(B)/potatodc.cdi -n "POTATODC" -a "SIZIOUS" -N \
 		$(if $(CD_DIR),-D "$(CD_DIR)")
 
 run: $(TARGET)

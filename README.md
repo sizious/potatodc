@@ -165,7 +165,7 @@ ports (libpng, zlib). On Windows, DreamSDK provides a ready-to-use KallistiOS
 environment. From the KallistiOS shell, at the repository root:
 
 ```
-make cdi                              # build/potatodc.cdi (includes samples/ on the disc, if present)
+make cdi                              # build/potatodc.cdi (includes cd_root/ on the disc, if present)
 make cdi CD_DIR=path/to/my/vmu/files  # includes another folder of VMU programs on the disc
 make VMS=path/to/game.VMS cdi         # a single-program autoboot disc: boots directly into that game
 make THEME=themes/mytheme cdi         # builds with another theme

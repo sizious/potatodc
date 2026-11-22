@@ -11,7 +11,7 @@ Internal architecture of PotatoDC, instructions for building and testing, and co
 | `test/` | Host PC test suite and validation tools for the emulation core (`make test`) |
 | `tools/` | Build automation and asset conversion scripts (Python, shell) |
 | `themes/` | Visual themes; `default/` is built in by default (see [themes/README.md](../themes/README.md)) |
-| `samples/` | Excluded from the repository (.gitignore): collection of VMS/DCI test files, packaged onto the disc by `make cdi` when present |
+| `cd_root/` | Excluded from the repository (.gitignore): what goes at the root of the test disc (`/cd`), e.g. `roms/` (VMS/DCI files) and `bios/` (BIOS dumps), packaged by `make cdi` when present |
 | `Makefile` | Project makefile; outputs all build artifacts to `build/` |
 
 ### Source files
@@ -46,9 +46,9 @@ The build needs KallistiOS' ports libpng and zlib (theme PNGs at runtime):
 
 ```
 make                                        # normal mode: build/potatodc.elf
-make cdi                                    # + build/potatodc.cdi, samples/ (if present) on the disc (/cd)
+make cdi                                    # + build/potatodc.cdi, cd_root/ (if present) on the disc (/cd)
 make cdi CD_DIR=path/to/vms                 # same, with another folder of VMS/DCI files on the disc
-make VMS=samples/PNA.VMS cdi                # standalone mode
+make VMS=cd_root/roms/PNA.VMS cdi                # standalone mode
 make VMS=... GINBOOT=.../1ST_READ.BIN bin   # build/POTATODC.BIN for a Ginsu disc
 make test                                   # PC test tools (build/test/), runs the BIOS checks
 make clean
@@ -68,7 +68,7 @@ binary, see below) builds `build/testdisc/potatodc-ginsu.cdi`,
 a minimal Ginsu disc (GinBoot from the menu disc + a GINSU.INI whose first app
 is PotatoDC in standalone mode, GinBoot embedded as the exit). Leaving
 PotatoDC shows GinBoot's splash, then PotatoDC again. Extra make options:
-`MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh samples/PNA.VMS`.
+`MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh cd_root/roms/PNA.VMS`.
 
 ## Modes and storage
 
@@ -100,7 +100,7 @@ header, so that no copy of the header sits in the literal pool). Its
 `gcx_CmdLine` is `Ginsu.Command`, e.g. `\VMU\PNA.BIN`: PotatoDC then tries
 `/cd/VMU/PNA.VMS` (+ `PNA.VMI`), `PNA.DCI`, `PNA.VMU`. Build such a binary
 with `make GINBOOT=.../1ST_READ.BIN bin` (no `VMS=`) and copy it once per
-program. `EXTERNAL=1 tools/make_test_disc.sh samples/PNA.VMS` builds a test
+program. `EXTERNAL=1 tools/make_test_disc.sh cd_root/roms/PNA.VMS` builds a test
 disc that way (checked in Flycast: found, played, exit to GinBoot and back).
 
 ## Controls and menu
@@ -312,9 +312,9 @@ A DCI file goes through `vmue_dci_decode()` first (`src/core/vmu.h`).
 runs `hletest`. Then, for example:
 
 ```
-build/test/vmurun.exe samples/PNA.VMS 60 out/pna 30      # PNG, WAV, LCD frames
-build/test/vmubatch.exe -s 40 samples/*.VMS              # one line per file
-build/test/vmutrace.exe samples/PNA.VMS 60                # what the program uses
+build/test/vmurun.exe cd_root/roms/PNA.VMS 60 out/pna 30      # PNG, WAV, LCD frames
+build/test/vmubatch.exe -s 40 cd_root/roms/*.vms              # one line per file
+build/test/vmutrace.exe cd_root/roms/PNA.VMS 60                # what the program uses
 VMU_BIOS=dump.bin build/test/vmurun.exe ...               # with an official BIOS
 build/test/vmubatch.exe -b dump.bin ...
 ```
