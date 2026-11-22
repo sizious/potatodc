@@ -71,6 +71,7 @@ L and R are not used during gameplay.
 |---|---|
 | Resume | Goes back to the program (while playing; same as B) |
 | Sound | Toggles VMU sound on or off (A or Left/Right) |
+| TV filter | Smoothing of the picture on a TV (composite, S-Video, RGB/SCART; not shown with a VGA box): Sharp (the default) gives crisper text, Medium blends lines a little, Soft (the Dreamcast usual) steadies thin lines most. Takes effect at once (A or Left/Right) |
 | VMU | Destination VMU for saves and copies: Auto (the VMU that already has the save, otherwise the first one found) or a specific slot (A1, A2, B1 ... D2); press A or Left/Right to change |
 | BIOS | Which VMU BIOS runs programs: Built-in/HLE (PotatoDC's own implementation) or any detected official dump (shown by its version, e.g. "BIOS: Sega v1.005 (1999/10/26)"; the most recent one found is selected at start-up); press A or Left/Right to change (applies on next program launch or Reset). Not on single-program discs, which use their built-in BIOS |
 | Run BIOS | Also Y in the file list. Starts the Sega BIOS on an empty VMU, like a real VMU with a new battery: set the date, then use its menus with MODE. With a `.VMU` image selected in the list (or playing), that image is the VMU's contents instead, so its files show in the BIOS and its game starts from Game mode. Games started from the BIOS return to it. Only when a Sega BIOS is selected, not on single-program discs; nothing is saved |
@@ -116,9 +117,26 @@ copy it, or delete it in the Dreamcast's memory card manager like any normal sav
 - The next time you start the same program, its save is automatically loaded from any VMU.
 - **VMU** in the START menu selects where saves go: Auto (the VMU that already
   has the save, else the first one found) or a specific slot (A1 ... D2), which is then
-  the only one used. This setting resets when PotatoDC restarts.
+  the only one used. It is kept with the other settings (see below).
 - The gameplay screen shows save status: "Save: loaded", "Save: saved", or
   "Save: no VMU" (in which case nothing is saved).
+
+## Settings kept on a VMU
+
+The START menu settings (**Sound**, **TV filter**, **VMU** and **BIOS**) are kept in a
+small file on a VMU, "PotatoDC settings" (`POTATODC.SYS`, 2 blocks, with the potato icon):
+
+- At start-up, PotatoDC reads it from the first VMU that has it (A1, A2, B1 ... D2).
+- When you close the START menu after changing something, it is written to that same
+  VMU (or, the first time, to the VMU chosen in the menu: Auto takes the first one with
+  room). Nothing is written when nothing changed.
+- Each time, a message says which VMU was used ("Settings loaded from VMU A1",
+  "Settings saved to VMU A1"), and that VMU beeps once if the sound is on.
+- The BIOS is remembered by its version, so it is found again whatever its file name or
+  place; if it is not there any more, the most recent one found is used. Single-program
+  discs keep their own BIOS and leave this choice untouched.
+- Without a VMU (or with a full one), PotatoDC works the same with the default settings,
+  and says the settings could not be saved.
 
 ## Using an official VMU BIOS (optional)
 

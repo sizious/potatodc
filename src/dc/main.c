@@ -143,6 +143,7 @@ static uint8_t   *g_vms_data;
 static struct { uint8_t *data; char from[64]; char ver[40]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
+static int        g_bios_auto;       /* the one chosen at start-up (the most recent), 0 = none */
 static int        g_bios_run;        /* the one the program runs with */
 
 /* A kept BIOS's file name ("vmu_bios.bin"), without its folder */
@@ -431,7 +432,7 @@ static void load_bios(int all_devices)
         for (k = 1; k < g_nbios; k++)
             if (bios_newer(k, best) > 0)
                 best = k;
-        g_bios_sel = best + 1;
+        g_bios_sel = g_bios_auto = best + 1;
         printf("bios: using %s %s (the most recent)\n", g_bioses[best].from, g_bioses[best].ver);
     }
 }
@@ -695,6 +696,12 @@ static int        g_bar_y = -1;      /* highlight bar behind the selected row */
 /* Confirmation popup (menu items that lose the running state): its box,
    drawn behind the text when w > 0 (see draw_text_layer) */
 static int        g_popup_x, g_popup_y, g_popup_w, g_popup_h;
+/* A short notice ("Settings saved to VMU A1"), shown for NOTICE_MS over
+   any screen, in the popup's colours; its box like the popup's */
+#define NOTICE_MS 3000
+static char       g_notice[64];
+static uint64_t   g_notice_until;    /* ms */
+static int        g_notice_x, g_notice_y, g_notice_w, g_notice_h;
 
 /* VMU screen on the TV: big in the classic layout, where THEME.INI says in
    the theme layout (apply_layout) */
@@ -713,6 +720,7 @@ static void txt_clear(void)
     g_nitems = 0;
     g_bar_y = -1;
     g_popup_w = 0;
+    g_notice_w = 0;
     if (!theme_has_font())
         memset(g_txt_pix, 0, TXT_W * TXT_H * 2);
 }
@@ -912,10 +920,26 @@ static int wrap(const char *s, int cols, char out[][LINE_BUF], int n)
     return lines;
 }
 
+static int notice_active(void)
+{
+    return g_notice[0] && timer_ms_gettime64() < g_notice_until;
+}
+
+static void notice(const char *s)
+{
+    snprintf(g_notice, sizeof g_notice, "%s", s);
+    g_notice_until = timer_ms_gettime64() + NOTICE_MS;
+    printf("notice: %s\n", s);
+}
+
 static void txt_upload(void)
 {
     if (!theme_has_font())
+    {
+        if (notice_active())                /* plain layout: the notice on row 14 */
+            txt_line(14, 0xFF2F, g_notice);   /* RGB565 of (255, 230, 120), as YELLOW */
         pvr_txr_load(g_txt_pix, g_txt_tex, TXT_W * TXT_H * 2);
+    }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -965,6 +989,13 @@ static void draw_text_layer(void)
              g_popup_y + g_popup_h + 2, 0, 0, g_theme.popup_border, 3.4f);
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_popup_x, g_popup_y, g_popup_x + g_popup_w,
              g_popup_y + g_popup_h, 0, 0, g_theme.popup, 3.5f);
+    }
+    if (g_notice_w > 0)     /* notice: frame, then its inside */
+    {
+        quad(0, 0, 0, PVR_LIST_TR_POLY, g_notice_x - 2, g_notice_y - 2, g_notice_x + g_notice_w + 2,
+             g_notice_y + g_notice_h + 2, 0, 0, g_theme.popup_border, 3.6f);
+        quad(0, 0, 0, PVR_LIST_TR_POLY, g_notice_x, g_notice_y, g_notice_x + g_notice_w,
+             g_notice_y + g_notice_h, 0, 0, g_theme.popup, 3.7f);
     }
     if (g_bar_y >= 0)       /* highlight bar behind the selected list row */
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_theme.bar_x, g_bar_y - 1, g_theme.bar_x + g_theme.bar_w,
@@ -1617,16 +1648,11 @@ static void beep(int ok)
     g_beep_len = pos;
 }
 
-/* The end of a copy to dev: a beep there (or on the TV), sound on only */
-static void copy_beep(maple_device_t *dev, int ok)
+/* count short beeps from dev; 0 if it has no beeper */
+static int vmu_beep_start(maple_device_t *dev, int count)
 {
-    if (g_muted)
-        return;
     if (!dev || !(dev->info.functions & MAPLE_FUNC_CLOCK))
-    {
-        beep(ok);                           /* no beeper: the TV */
-        return;
-    }
+        return 0;
     if (g_vbeep_port >= 0 && g_vbeep_on)    /* one still beeping: stop it first */
     {
         maple_device_t *old = maple_enum_dev(g_vbeep_port, g_vbeep_unit);
@@ -1635,11 +1661,23 @@ static void copy_beep(maple_device_t *dev, int ok)
     }
     g_vbeep_port = dev->port;
     g_vbeep_unit = dev->unit;
-    g_vbeep_count = ok ? 1 : 3;
+    g_vbeep_count = count;
     g_vbeep_on = 0;
     g_vbeep_t0 = timer_ms_gettime64();
     vmu_beep_poll();
+    return 1;
 }
+
+/* The end of a copy to dev: a beep there (or on the TV), sound on only */
+static void copy_beep(maple_device_t *dev, int ok)
+{
+    if (g_muted)
+        return;
+    if (!vmu_beep_start(dev, ok ? 1 : 3))
+        beep(ok);                           /* no beeper: the TV */
+}
+
+static void tv_filter_poll(void);
 
 /* One frame: sound, LCD, background, VMU screen, text. Also called while
    the VMU is being written (progress), from the vmu_block_* wrappers. */
@@ -1650,6 +1688,7 @@ static void render_frame(void)
     vmu_beep_poll();
 
     pvr_wait_ready();
+    tv_filter_poll();                       /* a TV filter change, between two frames */
     if (g_playing)
     {
         update_lcd_texture();
@@ -1985,8 +2024,143 @@ static void leave(void);
  * Copy to VMU, Reset, Stop, About (the credits), Exit (leave PotatoDC).
  * Up/down choose, A selects, B or START close it.
  */
-enum { MENU_RESUME, MENU_SOUND, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY, MENU_RESET, MENU_STOP, MENU_ABOUT, MENU_EXIT };
-#define MENU_MAX 10
+enum { MENU_RESUME, MENU_SOUND, MENU_FILTER, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY, MENU_RESET, MENU_STOP,
+       MENU_ABOUT, MENU_EXIT };
+#define MENU_MAX 11
+
+/*
+ * TV filter. On an interlaced TV picture (composite, S-Video, RGB/SCART; not
+ * VGA) KOS turns on the PowerVR's vertical smoothing, the "flicker filter":
+ * each line is blended with the ones above and below, by the weights of
+ * PVR_Y_COEFF (KOS: 0x8040, the line 0x80/256 = 1/2, each neighbour 0x40 =
+ * 1/4), which steadies thin lines but softens small text. Medium blends half
+ * as much (0xC020: 3/4, 1/8, 1/8), Sharp not at all (0xFF00: the line only).
+ * Only these weights change, the scaler setup stays as KOS made it, and they
+ * are written between two frames (render_frame(): tv_filter_poll()), never
+ * while the PowerVR draws: written at once from the menu, it froze a console.
+ */
+static int g_tv_filter = 0;                 /* 0 Sharp (the default: crisper text), 1 Medium, 2 Soft */
+static int g_tv_filter_set = 2;             /* what the PowerVR has: KOS starts with Soft */
+static const char *const g_tv_filter_names[3] = { "Sharp", "Medium", "Soft" };
+
+static int tv_filter_available(void)
+{
+    return vid_mode && vid_mode->cable_type != CT_VGA && (vid_mode->flags & VID_INTERLACE);
+}
+
+/* Called by render_frame() after pvr_wait_ready(), before the next scene */
+static void tv_filter_poll(void)
+{
+    static const uint32_t coeff[3] = { 0xFF00, 0xC020, 0x8040 };
+    int old;
+    if (g_tv_filter == g_tv_filter_set || !tv_filter_available())
+        return;
+    pvr_wait_render_done();                 /* the last frame is fully drawn */
+    old = irq_disable();
+    PVR_SET(PVR_Y_COEFF, coeff[g_tv_filter]);
+    irq_restore(old);
+    g_tv_filter_set = g_tv_filter;
+}
+
+/*
+ * Settings kept on a VMU (POTATODC.SYS, see save.c): Sound, TV filter, VMU
+ * and BIOS. Read at start-up from the first VMU that has the file; written
+ * when the START menu closes, if a value changed, to that VMU (or the one
+ * chosen in the menu). Each time a notice says which VMU, and that VMU beeps
+ * once (sound on). Payload (SET_LEN bytes):
+ *   "PDCC", version 1, sound (1 = on), TV filter (0 Sharp, 1 Medium, 2 Soft),
+ *   VMU (0 Auto, 1..8 A1 ... D2), BIOS (0 = the most recent found, 1 =
+ *   built-in/HLE, 2 = the dump whose version follows), 40 bytes: that version
+ * The BIOS is kept by version ("v1.005 (1999/10/26)"), not by file name, so
+ * it is found again on any disc or card; standalone mode leaves it alone.
+ */
+#define SET_LEN 49
+static uint8_t g_set_saved[SET_LEN];        /* what the VMU has (or the defaults) */
+static int     g_set_port = -1, g_set_unit; /* the VMU it was loaded from / saved to */
+
+static void settings_build(uint8_t b[SET_LEN])
+{
+    memset(b, 0, SET_LEN);
+    memcpy(b, "PDCC", 4);
+    b[4] = 1;
+    b[5] = (uint8_t)!g_muted;
+    b[6] = (uint8_t)g_tv_filter;
+    b[7] = (uint8_t)save_get_card();
+    if (g_standalone)
+        memcpy(b + 8, g_set_saved + 8, SET_LEN - 8);    /* its BIOS choice stays as it was */
+    else if (g_bios_sel == 0)
+        b[8] = g_nbios ? 1 : 0;                          /* built-in, chosen over a dump */
+    else if (g_bios_sel != g_bios_auto)
+    {
+        b[8] = 2;
+        snprintf((char *)b + 9, SET_LEN - 9, "%s", g_bioses[g_bios_sel - 1].ver);
+    }
+}
+
+static void settings_apply(const uint8_t *b, int n)
+{
+    int k;
+    if (n < 9 || memcmp(b, "PDCC", 4) || b[4] != 1)
+        return;
+    g_muted = !b[5];
+    if (b[6] <= 2)
+        g_tv_filter = b[6];
+    save_set_card(b[7]);
+    if (g_standalone || b[8] == 0)
+        return;
+    if (b[8] == 1)
+        g_bios_sel = 0;
+    else
+        for (k = 0; k < g_nbios; k++)       /* that dump, if it is still there */
+            if (n >= SET_LEN && g_bioses[k].ver[0] && !strncmp(g_bioses[k].ver, (const char *)b + 9, 40))
+                g_bios_sel = k + 1;
+}
+
+/* At start-up, after the BIOS dumps are found */
+static void settings_load(void)
+{
+    uint8_t b[SET_LEN];
+    char where[3], msg[48];
+    int n = settings_read(b, SET_LEN, where, &g_set_port, &g_set_unit);
+    if (n > 0)
+    {
+        memset(b + n, 0, (size_t)(SET_LEN - n));
+        settings_apply(b, n);
+        snprintf(msg, sizeof msg, "Settings loaded from VMU %s", where);
+        notice(msg);
+        if (!g_muted)
+            vmu_beep_start(maple_enum_dev(g_set_port, g_set_unit), 1);
+    }
+    settings_build(g_set_saved);            /* what to compare with from now on */
+    if (n > 0 && g_standalone)
+        memcpy(g_set_saved + 8, b + 8, SET_LEN - 8);
+}
+
+/* The START menu closed, or PotatoDC exits: write what changed */
+static void settings_store(void)
+{
+    uint8_t b[SET_LEN];
+    char where[3] = "", msg[48];
+    int rv;
+    settings_build(b);
+    if (!memcmp(b, g_set_saved, SET_LEN))
+        return;
+    rv = settings_write(b, SET_LEN, where, &g_set_port, &g_set_unit);
+    if (rv == 0)
+    {
+        memcpy(g_set_saved, b, SET_LEN);
+        snprintf(msg, sizeof msg, "Settings saved to VMU %s", where);
+        if (!g_muted)
+            vmu_beep_start(maple_enum_dev(g_set_port, g_set_unit), 1);
+    }
+    else
+    {
+        memcpy(g_set_saved, b, SET_LEN);    /* no retry each time the menu closes */
+        snprintf(msg, sizeof msg, rv == -1 ? "Settings not saved: no VMU"
+                                           : "Settings not saved: VMU %s full?", where);
+    }
+    notice(msg);
+}
 
 /* The BIOS for the next program start or Reset: Sega's (if VMU_BIOS.BIN
    was found) or the built-in stand-ins */
@@ -2037,6 +2211,8 @@ static int menu_items(int out[MENU_MAX])
     if (g_playing)
         out[n++] = MENU_RESUME;
     out[n++] = MENU_SOUND;
+    if (tv_filter_available())              /* nothing to filter on VGA */
+        out[n++] = MENU_FILTER;
     out[n++] = MENU_VMU;
     if (!g_standalone)                      /* one-program discs: their built-in BIOS only */
     {
@@ -2060,6 +2236,12 @@ static const char *menu_label(int item)
     switch (item)
     {
     case MENU_SOUND:   return g_muted ? "Sound: off" : "Sound: on";
+    case MENU_FILTER:
+        {
+            static char s[24];
+            snprintf(s, sizeof s, "TV filter: %s", g_tv_filter_names[g_tv_filter]);
+            return s;
+        }
     case MENU_VMU:
         {
             static char s[16];
@@ -2083,6 +2265,9 @@ static void menu_hint(int item, char *buf, size_t size)
     {
     case MENU_SOUND:
         snprintf(buf, size, "Turn the VMU sound on or off.");
+        break;
+    case MENU_FILTER:
+        snprintf(buf, size, "Smoothing of the TV picture: Soft steadies thin lines, Sharp gives crisper text.");
         break;
     case MENU_VMU:
         {
@@ -2389,6 +2574,12 @@ static void menu_input(uint32_t down)
         g_muted = !g_muted;
         return;
     }
+    if (items[g_menu_sel] == MENU_FILTER && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
+    {
+        /* Sharp, Medium, Soft, both ways; seen at once */
+        g_tv_filter = (g_tv_filter + ((down & CONT_DPAD_LEFT) ? 2 : 1)) % 3;
+        return;                             /* applied by the next frame */
+    }
     if (items[g_menu_sel] == MENU_VMU && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
     {
         /* Auto, A1, A2, B1 ... D2, both ways */
@@ -2497,7 +2688,7 @@ static void panel_menu(void)
     int items[MENU_MAX], n = menu_items(items), i;
     int sel = items[g_menu_sel < n ? g_menu_sel : 0];
     /* items whose value changes with left/right: show it in the help bar */
-    int choose = sel == MENU_SOUND || sel == MENU_VMU || (sel == MENU_BIOS && g_nbios);
+    int choose = sel == MENU_SOUND || sel == MENU_FILTER || sel == MENU_VMU || (sel == MENU_BIOS && g_nbios);
     char hint[160];
 
     txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
@@ -2606,7 +2797,7 @@ static void draw_menu_text(void)
     }
     {
         int sel = items[g_menu_sel < n ? g_menu_sel : 0];
-        txt_line(15, GREY, sel == MENU_SOUND || sel == MENU_VMU || (sel == MENU_BIOS && g_nbios)
+        txt_line(15, GREY, sel == MENU_SOUND || sel == MENU_FILTER || sel == MENU_VMU || (sel == MENU_BIOS && g_nbios)
                  ? "Up/Down: select  A: OK  B: back  Left/Right: choose" : "D-pad: select  A: OK  B: back");
     }
     txt_upload();
@@ -2624,6 +2815,19 @@ static void draw_credits_text(void)
     txt_upload();
 }
 
+/* The notice, centred near the bottom, over any screen (theme layout) */
+static void panel_notice(void)
+{
+    int size = g_theme.font_size;
+    if (!notice_active())
+        return;
+    g_notice_w = (int)strlen(g_notice) * size + 24;
+    g_notice_h = size + 16;
+    g_notice_x = (640 - g_notice_w) / 2;
+    g_notice_y = 376;
+    txt_argb(g_notice_x + 12, g_notice_y + 8, size, g_theme.popup_fg ? g_theme.popup_fg : g_theme.text, g_notice);
+}
+
 static void redraw(void)
 {
     if (g_panels)
@@ -2634,6 +2838,7 @@ static void redraw(void)
         else if (g_menu)      panel_menu();
         else if (g_playing)   panel_play();
         else                  panel_browser();
+        panel_notice();
         txt_upload();
         return;
     }
@@ -2878,8 +3083,15 @@ static void run_splash(void)
 
 static void leave(void)
 {
+    uint64_t t0;
     if (g_playing)
         save_stop(&g_vmu);
+    settings_store();                       /* changed in the menu just before Exit */
+    for (t0 = timer_ms_gettime64(); g_vbeep_port >= 0 && timer_ms_gettime64() - t0 < 500; )
+    {
+        vmu_beep_poll();                    /* let that beep finish */
+        thd_sleep(10);
+    }
     clear_real_vmus();
     if (g_vbeep_port >= 0 && g_vbeep_on)    /* never leave a VMU beeping */
     {
@@ -2996,6 +3208,7 @@ int main(int argc, char **argv)
     if (g_standalone)
     {
         load_bios(0);                       /* romdisk only: never touch the disc */
+        settings_load();                    /* POTATODC.SYS on a VMU */
         printf("standalone: %s, exit to %s\n", g_cur.path, exit_target_name());
         theme_free_splash();                /* no splash screen in standalone mode */
         if (start_program() != 0)
@@ -3008,6 +3221,7 @@ int main(int argc, char **argv)
         apply_layout();
         run_splash();
         load_bios(1);
+        settings_load();                    /* POTATODC.SYS on a VMU: after the splash, so its notice shows */
         read_dir();
     }
     redraw();
@@ -3190,6 +3404,17 @@ int main(int argc, char **argv)
                                        g_theme.list.cols < 51 ? g_theme.list.cols : 51);
             if (scrolled)
                 was_playing = -1;                   /* force a redraw */
+        }
+        if (was_menu == 1 && !g_menu)
+            settings_store();                   /* the menu closed: keep what changed */
+        {
+            static int notice_shown;            /* the notice appears, then goes */
+            int shown = notice_active();
+            if (shown != notice_shown)
+            {
+                notice_shown = shown;
+                was_menu = -1;                  /* force a redraw */
+            }
         }
         if (g_playing != was_playing || g_copy_screen != was_copy || g_muted != was_muted
             || g_sel != was_sel || g_ent != was_ent || g_menu != was_menu

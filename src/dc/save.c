@@ -361,6 +361,113 @@ void save_stop(vmue_state *vmu)
     g_orig = NULL;
 }
 
+/*
+ * PotatoDC's settings: POTATODC.SYS, a small VMU data file (2 blocks, the
+ * potato icon, "PotatoDC settings"). Its payload is made and read by
+ * main.c; here it is only found, read and written.
+ */
+#define SETTINGS_FILE "POTATODC.SYS"
+
+int settings_read(uint8_t *out, int max, char where[3], int *port, int *unit)
+{
+    int i;
+    for (i = 0; i < 8; i++)                 /* A1, A2, B1 ... D2: the first one that has it */
+    {
+        maple_device_t *d = maple_enum_dev(i / 2, 1 + i % 2);
+        void *buf = NULL;
+        int len = 0, n = -1;
+        vmu_pkg_t pkg;
+        if (!d || !(d->info.functions & MAPLE_FUNC_MEMCARD))
+            continue;
+        if (vmufs_read(d, SETTINGS_FILE, &buf, &len) < 0)
+            continue;
+        if (vmu_pkg_parse((uint8_t *)buf, (size_t)len, &pkg) == 0 && pkg.data_len > 0)
+        {
+            n = pkg.data_len < max ? pkg.data_len : max;
+            memcpy(out, pkg.data, (size_t)n);
+            where[0] = (char)('A' + i / 2);
+            where[1] = (char)('1' + i % 2);
+            where[2] = 0;
+            *port = i / 2;
+            *unit = 1 + i % 2;
+        }
+        free(buf);
+        if (n >= 0)
+        {
+            printf("settings: %s loaded from VMU %s\n", SETTINGS_FILE, where);
+            return n;
+        }
+    }
+    return -1;
+}
+
+int settings_write(const uint8_t *data, int len, char where[3], int *port, int *unit)
+{
+    vmu_pkg_t pkg;
+    uint8_t icon[512], *pkgdata = NULL, *blocks;
+    int pkglen = 0, size, i, rv = -1, tried = 0;
+
+    memset(&pkg, 0, sizeof pkg);
+    strcpy(pkg.desc_short, "PotatoDC");     /* 16 characters at most */
+    strcpy(pkg.desc_long, "PotatoDC settings");
+    strcpy(pkg.app_id, "POTATODC");
+    pkg.icon_cnt = 1;
+    pkg.eyecatch_type = VMUPKG_EC_NONE;
+    pkg.data_len = len;
+    pkg.data = data;
+    memset(icon, 0, sizeof icon);
+    potato_icon(&pkg, icon);
+    pkg.icon_data = icon;
+    if (vmu_pkg_build(&pkg, &pkgdata, &pkglen) < 0)
+        return -2;
+    size = (pkglen + 511) & ~511;
+    blocks = (uint8_t *)calloc(1, (size_t)size);
+    if (!blocks)
+    {
+        free(pkgdata);
+        return -2;
+    }
+    memcpy(blocks, pkgdata, (size_t)pkglen);
+
+    /* the VMU it was loaded from or last saved to, else the VMU chosen in
+       the menu (Auto: the first one it fits on) */
+    if (*port >= 0)
+    {
+        maple_device_t *d = maple_enum_dev(*port, *unit);
+        if (d && (d->info.functions & MAPLE_FUNC_MEMCARD))
+        {
+            tried = 1;
+            where[0] = (char)('A' + *port);
+            where[1] = (char)('0' + *unit);
+            where[2] = 0;
+            if (vmufs_write(d, SETTINGS_FILE, blocks, size, VMUFS_OVERWRITE) == 0)
+                rv = 0;
+        }
+    }
+    for (i = 0; i < 8 && rv < 0; i++)
+    {
+        maple_device_t *d = card(i, where);
+        if (!d)
+            continue;
+        tried = 1;
+        if (vmufs_write(d, SETTINGS_FILE, blocks, size, VMUFS_OVERWRITE) == 0)
+        {
+            rv = 0;
+            *port = i / 2;
+            *unit = 1 + i % 2;
+        }
+    }
+    if (rv == 0)
+        printf("settings: %s (%d blocks) saved on VMU %s\n", SETTINGS_FILE, size / 512, where);
+    else if (!tried)
+        rv = -1;                            /* no VMU at all */
+    else
+        rv = -2;                            /* not written (full?) */
+    free(blocks);
+    free(pkgdata);
+    return rv;
+}
+
 /* The program's current file, saves included (for copy to VMU) */
 const uint8_t *save_current(const vmue_state *vmu, uint32_t *size)
 {

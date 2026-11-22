@@ -29,6 +29,14 @@ struct maple_device;
 struct maple_device *save_card(char where[3]);
 /* The VMUs plugged in, e.g. "A1 B1"; returns how many */
 int         save_cards_present(char *out, size_t size);
+/* PotatoDC's settings file (POTATODC.SYS) on a VMU; the payload is main.c's.
+   settings_read: from the first VMU that has it (A1 ... D2); returns the
+   payload length (copied to out, up to max) or -1, and where / port / unit.
+   settings_write: to port/unit if it is there (port -1: none), else to the
+   VMU chosen in the menu (Auto: the first one it fits on); 0 written (where,
+   port and unit say where), -1 no VMU, -2 not written (full?). */
+int         settings_read(uint8_t *out, int max, char where[3], int *port, int *unit);
+int         settings_write(const uint8_t *data, int len, char where[3], int *port, int *unit);
 /* The running program's file with its saves (flash), or NULL. */
 const uint8_t *save_current(const vmue_state *vmu, uint32_t *size);
 

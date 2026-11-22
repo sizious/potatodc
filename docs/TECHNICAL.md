@@ -115,7 +115,14 @@ disc that way (checked in Flycast: found, played, exit to GinBoot and back).
 Buttons of every controller are combined, and the analogue stick works as the
 D-pad. Playing: A, B as on the VMU, X = SLEEP, Y = MODE; L and R are not used.
 START opens the menu (the program pauses: it is not run while the menu, the
-credits or the copy screen are shown): Resume (while playing, as B), Sound on/off, VMU (Auto / A1 ... D2,
+credits or the copy screen are shown): Resume (while playing, as B), Sound on/off, TV filter (interlaced
+non-VGA output only: KOS turns on the PowerVR's vertical smoothing there,
+`PVR_SCALER_CFG` 0x401 with `PVR_Y_COEFF` 0x8040, i.e. 1/4 1/2 1/4 of three
+lines; only the weights change, Medium 0xC020 = 1/8 3/4 1/8, Sharp 0xFF00 =
+the line alone. `tv_filter_poll()` writes them from `render_frame()` after
+`pvr_wait_ready()` and `pvr_wait_render_done()`, never while a frame is
+drawn: the first version wrote `PVR_SCALER_CFG` straight from the menu and
+froze a real console), VMU (Auto / A1 ... D2,
 `save_set_card()`, for saves and Copy to VMU), BIOS (normal mode only; built-in/HLE or one of
 the dumps found: `g_bios_sel`, applied to `g_vmu.rom` by `start_program()`,
 so from the next start or Reset), Copy to VMU (the program
@@ -262,6 +269,30 @@ official BIOS too).
   a valid package whose CRC and size match is applied to the flash.
 - Copy to VMU of the playing program copies the flash (with its saves) instead
   of the file.
+
+## Settings file
+
+`POTATODC.SYS`: a 2-block VMU data file (`settings_read()` /
+`settings_write()` in `save.c`; short description "PotatoDC", long
+"PotatoDC settings", the same potato icon). Its payload is built and applied
+in `main.c` (`settings_build()` / `settings_apply()`), 49 bytes: `PDCC`,
+version 1, sound, TV filter, VMU (0 Auto, 1..8 A1 ... D2), BIOS (0 = the most
+recent found, `g_bios_auto`; 1 = built-in/HLE; 2 = the dump whose version
+string follows, 40 bytes).
+
+- **Loaded** by `settings_load()` at start-up, after `load_bios()` (normal
+  mode: after the splash): the first card A1 ... D2 that has it. Standalone
+  mode applies everything but the BIOS, and keeps the stored BIOS bytes as
+  they are when it writes the file.
+- **Written** by `settings_store()` when the START menu closes (main loop:
+  `g_menu` 1 -> 0) and in `leave()`, only if the payload differs from the
+  last one loaded or written (`g_set_saved`). Target: the card it came from
+  (`g_set_port`/`g_set_unit`), else `card()`'s order (the VMU chosen in the
+  menu, or the first one it fits on).
+- Both show a notice for 3 s (`notice()`, drawn by `panel_notice()` in the
+  popup colours, row 14 in the plain layout) and make that VMU beep once
+  (`vmu_beep_start()`, sound on). `leave()` lets that beep finish (500 ms at
+  most) before exiting.
 
 ## Frontend details
 
