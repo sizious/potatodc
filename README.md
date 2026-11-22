@@ -42,6 +42,9 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
 4. After the splash screen, select a storage device (`/cd` for the disc, `/sd` for the
    SD card), open folders with A, and launch a program with A. A device that has a
    `ROMS` folder opens straight into it (B goes back up).
+5. To play programs from another disc, open the lid and swap the disc: the list goes back
+   to the devices ("Disc removed"), then into the new disc once the lid is closed. A program
+   that is playing goes on meanwhile (it runs from memory).
 
 ## Controls
 

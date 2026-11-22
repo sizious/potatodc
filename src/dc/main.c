@@ -3149,6 +3149,88 @@ static void stop_program(void)
     selected_file();
 }
 
+/*
+ * CD lid (normal mode). The drive status is read 4 times a second, even while
+ * a program plays (it runs from RAM and goes on); the file list follows once
+ * it is on screen again. Lid opened (or no disc): the list leaves /cd for the
+ * device list, where /cd is then missing. Lid closed with a disc in, or the
+ * disc changed while playing: back into /cd (its ROMS folder), read anew.
+ * A GDEMU or other drive emulator never reports an open lid: nothing changes.
+ */
+static int g_cd_open;       /* the lid is open / no disc now */
+static int g_cd_opened;     /* times the lid opened (counter) */
+static int g_cd_seen;       /* g_cd_opened as the list last followed it */
+static int g_cd_shown_open; /* the list shows the lid open */
+static int g_cd_back;       /* the list left /cd for the lid: go back on close */
+
+static void cd_lid_poll(void)
+{
+    static uint64_t next;
+    uint64_t t = timer_ms_gettime64();
+    int status, type, open;
+    if (t < next)
+        return;
+    next = t + 250;
+    if (cdrom_get_status(&status, &type) < 0)
+        return;                             /* busy: next time */
+    open = status == CD_STATUS_OPEN || status == CD_STATUS_NO_DISC;
+    if (open != g_cd_open)
+    {
+        g_cd_open = open;
+        if (open)
+            g_cd_opened++;
+        printf("cd: %s (status %d)\n", open ? "lid open / no disc" : "disc in", status);
+    }
+}
+
+static int in_cd(void)
+{
+    return !strncmp(g_cwd, "/cd", 3) && (g_cwd[3] == 0 || g_cwd[3] == '/');
+}
+
+/* The file list is on screen: follow the lid (returns 1 if the list changed) */
+static int cd_lid_follow(void)
+{
+    if (g_cd_open && !g_cd_shown_open)
+    {
+        g_cd_shown_open = 1;
+        g_cd_seen = g_cd_opened;
+        if (in_cd())
+            g_cd_back = 1;
+        if (in_cd() || !g_cwd[0])
+        {
+            g_cwd[0] = 0;
+            read_dir();                     /* the device list, without /cd */
+            notice("Disc removed");
+            return 1;
+        }
+    }
+    else if (!g_cd_open && (g_cd_shown_open || g_cd_seen != g_cd_opened))
+    {
+        /* the lid closed, or opened and closed while the list was not shown */
+        int back = g_cd_back || in_cd();
+        g_cd_shown_open = 0;
+        g_cd_seen = g_cd_opened;
+        g_cd_back = 0;
+        if (back)
+        {
+            snprintf(g_cwd, sizeof g_cwd, "/cd");
+            enter_roms_folder();
+            if (read_dir() < 0)
+            {
+                g_cwd[0] = 0;               /* not readable (yet): the devices */
+                read_dir();
+            }
+        }
+        else if (!g_cwd[0])
+            read_dir();                     /* /cd shows again */
+        else
+            return 0;
+        return 1;
+    }
+    return 0;
+}
+
 static void browser_input(uint32_t down)
 {
     if (g_nent > 0)
@@ -3231,6 +3313,8 @@ int main(int argc, char **argv)
         down = btn & ~prev;
         prev = btn;
         now = timer_us_gettime64();
+        if (!g_standalone)
+            cd_lid_poll();
 
         {
             /* Up/down held in the list and the menus repeat, faster and faster */
@@ -3323,7 +3407,11 @@ int main(int argc, char **argv)
         else if (g_menu)
             menu_input(down);
         else if (!g_playing)
+        {
+            if (cd_lid_follow())
+                was_menu = -1;                  /* the list changed: redraw */
             browser_input(down);
+        }
         else
         {
             uint64_t dt = now - last_us, q;

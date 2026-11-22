@@ -88,6 +88,17 @@ The IDE probe is off by default: KOS sends IDENTIFY to the IDE slave on the
 GD-ROM's bus and waits for BSY with no timeout, which hung PotatoDC on a black
 screen in Demul.
 
+**CD lid.** In normal mode, `cd_lid_poll()` reads `cdrom_get_status()` 4 times
+a second (skipped when the drive is busy), playing or not: `CD_STATUS_OPEN` or
+`CD_STATUS_NO_DISC` means the lid is open, and a counter counts the openings.
+`cd_lid_follow()` acts while the file list is on screen: lid open, the list
+leaves `/cd` for the device list (notice "Disc removed"); lid closed again, or
+opened and closed while a program played, the list goes back into `/cd` (and
+its `ROMS` folder) and is read anew. A list elsewhere (`/sd`, `/pc`) stays. KOS's
+`fs_iso9660` resets its own cache on the same status change (its vblank
+handler), so the next `opendir("/cd")` reads the new disc. A GDEMU or other
+drive emulator never reports an open lid.
+
 Programs are `.VMS` files (with an optional `.VMI` for the description and VMU
 file name), `.DCI` files (Nexus card dumps: the 32-byte directory entry
 gives the name, type and copy protection, the VMS header the description; the
