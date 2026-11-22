@@ -61,7 +61,7 @@ typedef struct
     theme_box help;                         /* help bar: x, y of the first icon, size = text */
     int       help_icon, help_gap;          /* icon size, space between items */
     theme_box version;                      /* "Ver. YYYYMMDD" on the splash screen; lines 0 = none */
-    theme_box about_status;                 /* About: "Standalone rom: ...", "Exit program: ...";
+    theme_box about_status;                 /* About: "File: ...", "BIOS: ...", "Exit: ...";
                                                lines 0 = in the credits text instead */
 } theme_layout;
 

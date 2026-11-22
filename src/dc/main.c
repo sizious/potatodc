@@ -2078,18 +2078,26 @@ static int credits_version_fixed(void)
 }
 
 /* How this PotatoDC was built, for the About screen: the embedded program
-   (standalone mode) and the exit routine (GinBoot), names marked. Returns
-   the number of lines (0 to 2). */
+   (standalone mode), the embedded BIOS dump (make BIOS=, in /rd) and the
+   exit routine (GinBoot), names marked. Returns the number of lines (0-3). */
 #ifdef HAVE_GINBOOT
 extern const char ginboot_name[];           /* build/ginboot_name.c, see the Makefile */
 #endif
-static int about_status(char s[2][LINE_BUF])
+#define ABOUT_STATUS_MAX 3
+static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
 {
-    int n = 0;
+    int n = 0, k;
     if (g_standalone)
-        snprintf(s[n++], LINE_BUF, "Standalone rom: \001%s\001", g_cur.name);
+        snprintf(s[n++], LINE_BUF, "File: \001%s\001", g_cur.name);
+    for (k = 0; k < g_nbios; k++)
+        if (!strncmp(g_bioses[k].from, "/rd/", 4))
+        {
+            snprintf(s[n++], LINE_BUF, "BIOS: \001%s\001",
+                     g_bioses[k].ver[0] ? g_bioses[k].ver : bios_file(k));
+            break;
+        }
 #ifdef HAVE_GINBOOT
-    snprintf(s[n++], LINE_BUF, "Exit program: \001%s\001", ginboot_name);   /* back to the disc's menu */
+    snprintf(s[n++], LINE_BUF, "Exit: \001%s\001", ginboot_name);   /* back to the disc's menu */
 #endif
     return n;
 }
@@ -2134,7 +2142,7 @@ static void build_credits(int cols)
     add_credit(base[1], cols);
     if (!about_status_fixed())              /* else drawn apart, see panel_credits() */
     {
-        char s[2][LINE_BUF];
+        char s[ABOUT_STATUS_MAX][LINE_BUF];
         int k, n = about_status(s);
         if (n)
             add_credit("", cols);
@@ -2477,7 +2485,7 @@ static void panel_credits(void)
     }
     if (about_status_fixed())               /* [about_status]: standalone, exit routine */
     {
-        char s[2][LINE_BUF];
+        char s[ABOUT_STATUS_MAX][LINE_BUF];
         int k, n = about_status(s);
         for (k = 0; k < n && k < g_theme.about_status.lines; k++)
             txt_box(&g_theme.about_status, k, g_theme.text, s[k]);
