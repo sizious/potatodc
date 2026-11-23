@@ -9,21 +9,28 @@ For the core emulator engine, see [EMULATION.md](EMULATION.md); for save managem
 PotatoDC operates in one of two modes, determined at boot time:
 
 1. **Normal Browser Mode**: Activated when no game is embedded in the romdisk. Displays the interactive file browser, storage navigation, visual theme, and START menu.
-2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`) or when launched by a Ginsu compilation menu with a matching ROM adjacent to the executable. Boots directly into the program without displaying the browser, after the splash screen; a build with a GinBoot exit (`make GINBOOT=`, for a compilation disc) skips the splash.
+2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`), when the build names a program file on the disc (`make PROGRAM=...`), or when a Ginsu compilation menu names the program (on the command line, or by the executable's own name). Boots directly into the program without displaying the browser, after the splash screen; a build with a GinBoot exit (`make GINBOOT=`, for a compilation disc) skips the splash.
 
 ### Standalone Execution from Disc (Ginsu Launch Context)
 
 On multi-game compilation discs (e.g. DreamAgain Intro Collection / Manifest), PotatoDC can run standalone without requiring each game to be embedded into the binary:
 
-1. A master menu launches `\VMU\PNA.BIN`.
-2. `GINXFER.BIN` writes execution parameters into a `GINSU_COMMAND_XFER` block located within PotatoDC's memory (`g_ginsu_context` in `src/dc/platform.c`).
-3. PotatoDC inspects `gcx_CmdLine` for the target path (e.g. `\VMU\PNA.BIN`) and searches for `PNA.VMS` (+ `PNA.VMI`), `PNA.DCI`, and `PNA.VMU` in that directory.
-4. If found, PotatoDC enters standalone mode and launches the game immediately.
+1. A master menu launches PotatoDC through `GINSU.INI`'s `Ginsu.Command`.
+2. `GINXFER.BIN` writes execution parameters into a `GINSU_COMMAND_XFER` block located within PotatoDC's memory (`g_ginsu_context` in `src/dc/platform.c`): the command line, already split into arguments (each one NUL-terminated, an empty one at the end, as `gsGetArgV()` reads them), and the base path (`Ginsu.Path`).
+3. PotatoDC looks for the program (`find_external()` in `src/dc/main.c`), in this order:
+   - **The first argument**: `Ginsu.Command = "\VMU\POTATODC.BIN NOICE.VMS"` plays `NOICE.VMS`, so one `POTATODC.BIN` serves every program. A relative name is in `Ginsu.Path`; one starting with `\` is from the disc root. The value must be quoted: INI values stop at a space (Ginsu.pdf, 7.2), and only the executable would arrive.
+   - **The build's `PROGRAM=`**, if any (below).
+   - **The executable's own name**: `\VMU\PNA.BIN` plays `PNA.VMS` next to it (one copy of the binary per program).
+4. A name without an extension takes `NAME.VMS` (+ `NAME.VMI`), else `NAME.DCI`, else `NAME.VMU`. If found, PotatoDC enters standalone mode and launches the game immediately.
 
 To build this multi-game binary:
 ```sh
 make GINBOOT=path/to/1ST_READ.BIN bin
 ```
+
+### Standalone Execution from Disc Without Ginsu (`make PROGRAM=`)
+
+Outside Ginsu, nothing tells a Dreamcast program its own file name, so the program to run is named at build time: `make PROGRAM=/VMU/NOICE.VMS cdi` stores only that path (from the disc root; `/cd/...` works too, and without an extension the `.VMS` / `.DCI` / `.VMU` lookup applies). At start-up, PotatoDC reads the file from the disc and runs it in standalone mode, like `VMS=`, but the program stays a plain file on the disc. The Makefile passes the path without its leading `/` (`PROGRAM_PATH`), as MSYS would otherwise turn it into a Windows path for the compiler.
 
 ## Storage Device Management
 

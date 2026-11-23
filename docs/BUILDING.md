@@ -1,6 +1,6 @@
 # Building and Packaging PotatoDC
 
-This guide covers building PotatoDC, configuring build options, setting up disc images, and producing standalone or compilation test discs. For general documentation, see [README.md](../README.md); for internal architecture notes, see [TECHNICAL.md](TECHNICAL.md).
+This guide covers building PotatoDC, configuring build options, setting up disc images, and producing standalone or compilation test discs. For general documentation, see [README.md](../README.md); for internal architecture notes, see the [documentation index](README.md).
 
 ## Build Prerequisites
 
@@ -15,6 +15,7 @@ make                                        # Builds normal browser binary: buil
 make cdi                                    # Builds disc image build/potatodc.cdi (bundles cd_root/ if present)
 make cdi CD_DIR=path/to/vms                 # Builds disc image bundling a custom folder of VMS/DCI files
 make VMS=cd_root/roms/PNA.VMS cdi           # Standalone mode: disc boots directly into the specified game
+make PROGRAM=/roms/PNA.VMS cdi              # Standalone mode, the program read from the disc (not built in)
 make VMS=... GINBOOT=.../1ST_READ.BIN bin   # Builds build/POTATODC.BIN for Ginsu compilation discs
 make test                                   # Compiles and runs host PC test tools (build/test/)
 make clean                                  # Cleans build artifacts in build/
@@ -84,6 +85,8 @@ MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh cd_root/roms/PNA.VMS
 
 # External mode (program adjacent to binary, discovered via Ginsu context):
 EXTERNAL=1 tools/make_test_disc.sh cd_root/roms/PNA.VMS
+# Argument mode (one POTATODC.BIN, the program on its Ginsu command line):
+ARGUMENT=1 tools/make_test_disc.sh cd_root/roms/NOICE.VMS
 ```
 
 Custom paths can be supplied via environment variables `MENU_DISC` and `GINBOOT_BIN`.

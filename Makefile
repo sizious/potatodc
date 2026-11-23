@@ -5,6 +5,9 @@
 #                                 exit to dcload if attached, else the BIOS menu
 #   make VMS=cd_root/roms/PNA.VMS      standalone mode: that file (.VMS and its .VMI,
 #                                 or a .DCI) goes in the romdisk and starts at once
+#   make PROGRAM=/VMU/NOICE.VMS   standalone mode, the program staying a file on
+#                                 the disc (path from the disc root; without an
+#                                 extension: NOICE.VMS, .DCI or .VMU). Forward slashes.
 #   make ... GINBOOT=path/1ST_READ.BIN
 #                                 exit starts that GinBoot (the menu disc's own,
 #                                 binhacked 1ST_READ.BIN) instead
@@ -103,6 +106,14 @@ $(B)/%.o: src/%.c
 # version.c holds the version and the build date: compiled on every build
 $(B)/dc/version.o: FORCE
 $(B)/dc/version.o: CPPFLAGS += -DPOTATO_VERSION='"$(VERSION)"' -DPOTATO_DATE='"$(BUILD_DATE)"'
+
+# PROGRAM= (a path on the disc, read at start-up): only main.c uses it. It is
+# passed without "/cd/" or its leading "/" (main.c reads it from the disc
+# root), else MSYS turns "/VMU/X.VMS" into a Windows path for the compiler.
+ifdef PROGRAM
+PROGRAM_REL = $(patsubst /%,%,$(patsubst /cd/%,%,$(PROGRAM)))
+$(B)/dc/main.o: CPPFLAGS += -DPROGRAM_PATH='"$(PROGRAM_REL)"'
+endif
 
 $(B)/%.o: src/%.s
 	@mkdir -p $(dir $@)

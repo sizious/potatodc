@@ -171,14 +171,26 @@ their built-in theme. See [themes/README.md](themes/README.md) for full details.
 
 ## Single Executable for Multi-Game Compilations (Ginsu Discs)
 
-On discs featuring a Ginsu menu launcher (such as the DreamAgain Intro Collection), PotatoDC
-can be duplicated once per VMU program, naming each binary after its corresponding game. When
-the menu launches `\VMU\PNA.BIN`, PotatoDC inspects the same directory for
-`PNA.VMS` (with `PNA.VMI`), then `PNA.DCI`, and finally `PNA.VMU`, launching it
-immediately. Because games do not need to be embedded, a single
-`POTATODC.BIN` build can serve every VMU title on the disc. Build it once using the
-compilation's GinBoot (see [docs/TECHNICAL.md](docs/TECHNICAL.md)) so that
-exiting a game returns cleanly to the master menu.
+On discs featuring a Ginsu menu launcher (such as the DreamAgain Intro Collection), a single
+`POTATODC.BIN` build can serve every VMU title on the disc, without embedding them. Either name
+the program on its command line in `GINSU.INI` (quoted, as INI values stop at a space):
+
+```ini
+[NOICE]
+Ginsu.Path    = \VMU
+Ginsu.Command = "\VMU\POTATODC.BIN NOICE.VMS"
+Manifest.Name = "Noice"
+```
+
+or copy `POTATODC.BIN` once per program, named after it: when the menu launches
+`\VMU\PNA.BIN`, PotatoDC looks in the same directory for `PNA.VMS` (with `PNA.VMI`), then
+`PNA.DCI`, and finally `PNA.VMU`. Either way the game starts immediately. Build it once using
+the compilation's GinBoot (see [docs/FRONTEND.md](docs/FRONTEND.md)) so that exiting a game
+returns cleanly to the master menu.
+
+Without Ginsu, `make PROGRAM=/VMU/NOICE.VMS cdi` makes a disc that starts that program from
+the disc itself, without embedding it (a Dreamcast program cannot know its own file name, so it
+is given at build time).
 
 ## Exiting PotatoDC
 
@@ -222,7 +234,7 @@ Use `CD_DIR=folder` to specify an alternate directory, or `CD_DIR=` (empty) to b
 
 For advanced build configurations (embedding official BIOS dumps, automated test builds, Ginsu menu hand-off) and
 in-depth technical documentation, refer to
-[docs/TECHNICAL.md](docs/TECHNICAL.md).
+[docs/README.md](docs/README.md).
 
 ## Status
 

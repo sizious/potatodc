@@ -440,44 +440,101 @@ static void load_bios(int all_devices)
 }
 
 /*
- * Standalone from the disc: when a Ginsu menu started PotatoDC, look next to
- * its own binary for a program with the same name: \VMU_001\PNA.BIN plays
- * PNA.VMS (with PNA.VMI for the description), else PNA.DCI, else PNA.VMU.
- * One POTATODC.BIN, copied under each program's name, then serves them all.
+ * Standalone from the disc, the program being a file there (not built in):
+ *   1. named on the Ginsu command line: Ginsu.Command = \VMU\POTATODC.BIN NOICE.VMS
+ *      (a relative name is in Ginsu.Path, the base path; \... is from the disc root),
+ *      so one POTATODC.BIN serves every program;
+ *   2. named at build time: make PROGRAM=/VMU/NOICE.VMS (a path on the disc);
+ *   3. named like the binary, when a Ginsu menu started it: \VMU\NOICE.BIN
+ *      plays NOICE.VMS next to it.
+ * Without an extension, NAME.VMS (with NAME.VMI for the description), else
+ * NAME.DCI, else NAME.VMU is taken.
  */
-static int find_external(vms_file *vf)
-{
-    static const char *const ext[] = { ".VMS", ".DCI", ".VMU", ".vms", ".dci", ".vmu" };
-    char self[256], dir[256], name[64];
-    char *slash, *dot;
-    unsigned i;
 
-    if (!ginsu_self_path(self, sizeof self))
-        return 0;
-    slash = strrchr(self, '/');
-    if (!slash)
-        return 0;
-    *slash = 0;
-    snprintf(dir, sizeof dir, "%s", self);
-    dot = strrchr(slash + 1, '.');
-    if (dot)
-        *dot = 0;
-    for (i = 0; i < sizeof ext / sizeof ext[0]; i++)
+/* path = "/cd/DIR/NAME.EXT", or "/cd/DIR/NAME" to try the extensions */
+static int find_program_file(vms_file *vf, const char *path, const char *why)
+{
+    static const char *const ext[] = { "", ".VMS", ".DCI", ".VMU", ".vms", ".dci", ".vmu" };
+    char dir[256], base[64];
+    const char *slash = strrchr(path, '/');
+    unsigned i, first;
+
+    if (!slash || slash == path || (size_t)(slash - path) >= sizeof dir || strlen(slash + 1) >= sizeof base - 4)
     {
-        char path[320];
+        printf("standalone: bad program path \"%s\" (%s)\n", path, why);
+        return 0;
+    }
+    memcpy(dir, path, (size_t)(slash - path));
+    dir[slash - path] = 0;
+    snprintf(base, sizeof base, "%s", slash + 1);
+    first = strchr(base, '.') ? 0 : 1;      /* a name with its extension: as it is */
+    for (i = first; i < (first ? sizeof ext / sizeof ext[0] : 1); i++)
+    {
+        char name[64], full[320];
         FILE *f;
-        snprintf(name, sizeof name, "%.50s%s", slash + 1, ext[i]);
-        snprintf(path, sizeof path, "%s/%s", dir, name);
-        f = fopen(path, "rb");
+        snprintf(name, sizeof name, "%.59s%s", base, ext[i]);
+        snprintf(full, sizeof full, "%s/%s", dir, name);
+        f = fopen(full, "rb");
         if (!f)
             continue;
         fclose(f);
         make_file(vf, dir, name);
-        printf("standalone: %s, next to the binary\n", vf->path);
+        printf("standalone: %s (%s)\n", vf->path, why);
         return 1;
     }
-    printf("standalone: no %s.VMS / .DCI / .VMU in %s\n", slash + 1, dir);
+    printf("standalone: no %s%s in %s (%s)\n", base, first ? ".VMS / .DCI / .VMU" : "", dir, why);
     return 0;
+}
+
+/* A program path as written ("NOICE.VMS", "\VMU\NOICE", "/cd/VMU/NOICE.VMS")
+   -> "/cd/..." ; a relative one is in `dir` */
+static void program_path(char *out, size_t size, const char *arg, const char *dir)
+{
+    char p[256];
+    size_t i;
+    for (i = 0; i < sizeof p - 1 && arg[i]; i++)
+        p[i] = arg[i] == '\\' ? '/' : arg[i];
+    p[i] = 0;
+    if (!strncmp(p, "/cd/", 4))
+        snprintf(out, size, "%s", p);
+    else if (p[0] == '/')
+        snprintf(out, size, "/cd%.250s", p);
+    else
+        snprintf(out, size, "%.120s/%.120s", dir, p);
+}
+
+static int find_external(vms_file *vf)
+{
+    char self[256], dir[256], arg[256], path[256];
+    char *slash, *dot;
+    int ginsu = ginsu_self_path(self, sizeof self);
+
+    if (ginsu)
+    {
+        slash = strrchr(self, '/');
+        if (!slash)
+            return 0;
+        *slash = 0;                         /* self = the binary's folder */
+        if (ginsu_arg(1, arg, sizeof arg))  /* 1. Ginsu.Command = \VMU\POTATODC.BIN NOICE.VMS */
+        {
+            if (!ginsu_base_path(dir, sizeof dir))
+                snprintf(dir, sizeof dir, "%s", self);
+            program_path(path, sizeof path, arg, dir);
+            return find_program_file(vf, path, "on the Ginsu command line");
+        }
+    }
+#ifdef PROGRAM_PATH
+    program_path(path, sizeof path, PROGRAM_PATH, "/cd");     /* 2. make PROGRAM= */
+    if (find_program_file(vf, path, "make PROGRAM="))
+        return 1;
+#endif
+    if (!ginsu)
+        return 0;
+    dot = strrchr(slash + 1, '.');          /* 3. NOICE.BIN -> NOICE.VMS next to it */
+    if (dot)
+        *dot = 0;
+    snprintf(path, sizeof path, "%.190s/%.60s", self, slash + 1);
+    return find_program_file(vf, path, "named like the binary");
 }
 
 static int find_embedded(vms_file *vf)

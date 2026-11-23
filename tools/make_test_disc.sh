@@ -14,6 +14,9 @@
 #  to the ROM (NAME.VMS + NAME.VMI, NAME.DCI or NAME.VMU) and discovered via
 #  the Ginsu execution context.
 #
+#  ARGUMENT=1: program is not embedded either; one POTATODC.BIN is given the
+#  program on its command line (Ginsu.Command = \POTATODC\POTATODC.BIN NAME.VMS).
+#
 #  MENU_DISC and GINBOOT_BIN can be customized via environment variables.
 # ---------------------------------------------------------------------------
 MENU_DISC=${MENU_DISC:-/c/Katana/Projects/dreamagain-intro-collection/Manifest/disc}
@@ -38,7 +41,19 @@ msinfo=$("$MKDCDISC" --print-msinfo --quiet) || fail "no MSINFO"
 "$BINHACK64" binhack-boot "$OUT/1ST_READ.BIN" "$msinfo" || exit 1
 
 # GinBoot as it is on this disc (binhacked with its MSINFO) is the exit
-if [ -n "$EXTERNAL" ]; then
+command=""
+if [ -n "$ARGUMENT" ]; then
+    base=$(basename "$VMS")
+    name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
+    ext=$(echo "${base##*.}" | tr 'a-z' 'A-Z')
+    make GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
+    cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/POTATODC.BIN" || exit 1
+    cp "$VMS" "$OUT/cd_root/POTATODC/$name.$ext" || exit 1
+    for e in VMI vmi; do
+        [ -f "${VMS%.*}.$e" ] && cp "${VMS%.*}.$e" "$OUT/cd_root/POTATODC/$name.VMI"
+    done
+    command="\"\\POTATODC\\POTATODC.BIN $name.$ext\""     # quoted: INI values stop at a space
+elif [ -n "$EXTERNAL" ]; then
     base=$(basename "$VMS")
     name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
     make GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
@@ -61,7 +76,7 @@ Ginsu.XferExecutable = \\GINXFER.BIN
 
 [POTATODC]
 Ginsu.Path           = \\POTATODC
-Ginsu.Command        = \\POTATODC\\$name.BIN
+Ginsu.Command        = ${command:-\\POTATODC\\$name.BIN}
 EOF
 
 "$MKDCDISC" --allow-overwrite --disable-data-track-padding \

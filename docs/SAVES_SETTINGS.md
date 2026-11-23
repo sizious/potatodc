@@ -2,7 +2,7 @@
 
 This document covers how PotatoDC persists in-game saves and emulator configuration to physical VMU memory cards.
 
-For general architecture, see [TECHNICAL.md](TECHNICAL.md); for frontend features, see [FRONTEND.md](FRONTEND.md).
+For general architecture, see the [documentation index](README.md); for frontend features, see [FRONTEND.md](FRONTEND.md).
 
 ## In-Game Save Persistence (`src/dc/save.c`)
 

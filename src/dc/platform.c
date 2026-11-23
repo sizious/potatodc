@@ -105,27 +105,68 @@ volatile ginsu_context g_ginsu_context __attribute__((aligned(32), used)) = {
     0x47494E53u /* 'GINS' */, 1, 0x3AC59E76u, 0x2000
 };
 
-int ginsu_self_path(char *out, size_t size)
+static int ginsu_started(void)
 {
-    char cmd[256];
-    size_t i, n = 0;
-    const volatile char *s = g_ginsu_context.cmdline;
-
     /* (The header signature is omitted from comparison logic to prevent the
        literal value from appearing in the literal pool, which GINXFER could
        mistakenly identify as our context block) */
-    if (g_ginsu_context.version != 1 || g_ginsu_context.verify != 0x3AC59E76u
-        || g_ginsu_context.size != 0x2000 || !s[0])
+    return g_ginsu_context.version == 1 && g_ginsu_context.verify == 0x3AC59E76u
+        && g_ginsu_context.size == 0x2000 && g_ginsu_context.cmdline[0];
+}
+
+/*
+ * Argument `index` of the Ginsu command line (0 = the executable). Ginsu
+ * passes it already parsed (Ginsu.pdf, 5.4 and 8.7, what gsGetArgV() walks):
+ * each argument a string of its own, one after the other, an empty one at
+ * the end; "\VMU\POTATODC.BIN NOICE.VMS" arrives as
+ * "\VMU\POTATODC.BIN" 00 "NOICE.VMS" 00 00 (checked with GINXFER.BIN). In
+ * GINSU.INI, a Ginsu.Command with arguments must be quoted, as INI values
+ * stop at a space. Backslashes become slashes. 0 when there is no such one.
+ */
+int ginsu_arg(int index, char *out, size_t size)
+{
+    const volatile char *s = g_ginsu_context.cmdline, *end = s + sizeof g_ginsu_context.cmdline;
+    int k;
+    if (!ginsu_started() || size == 0)
         return 0;
-    while (*s == ' ' || *s == '"')
-        s++;
-    for (i = 0; i < sizeof cmd - 1 && s[i] && s[i] != '"' && s[i] != ' '; i++)
-        cmd[n++] = s[i] == '\\' ? '/' : s[i];
-    cmd[n] = 0;
-    if (!n)
+    for (k = 0; s < end && *s; k++)
+    {
+        size_t n = 0;
+        for (; s < end && *s; s++)
+            if (k == index && n < size - 1)
+                out[n++] = *s == '\\' ? '/' : *s;
+        if (k == index)
+        {
+            out[n] = 0;
+            return 1;
+        }
+        s++;                                /* past this argument's end */
+    }
+    return 0;
+}
+
+int ginsu_self_path(char *out, size_t size)
+{
+    char cmd[256];
+    if (!ginsu_arg(0, cmd, sizeof cmd))
         return 0;
-    snprintf(out, size, "/cd%s%s", cmd[0] == '/' ? "" : "/", cmd);
+    snprintf(out, size, "/cd%s%.250s", cmd[0] == '/' ? "" : "/", cmd);
     printf("ginsu: started as %s (base path \"%s\")\n", out, (const char *)g_ginsu_context.base_path);
+    return 1;
+}
+
+int ginsu_base_path(char *out, size_t size)
+{
+    char p[64];
+    size_t i;
+    if (!ginsu_started() || !g_ginsu_context.base_path[0])
+        return 0;
+    for (i = 0; i < sizeof p - 1 && g_ginsu_context.base_path[i]; i++)
+        p[i] = g_ginsu_context.base_path[i] == '\\' ? '/' : g_ginsu_context.base_path[i];
+    while (i > 1 && p[i - 1] == '/')
+        i--;                                /* "\VMU\" -> "/VMU"; the root stays "/" */
+    p[i] = 0;
+    snprintf(out, size, "/cd%s%s", p[0] == '/' ? "" : "/", p[0] == '/' && !p[1] ? "" : p);
     return 1;
 }
 

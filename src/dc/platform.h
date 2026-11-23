@@ -9,6 +9,12 @@ int  storage_has_dcload(void);  /* started from dcload: /pc exists, exit returns
 /* Started by a Ginsu menu: executable path on the disc, e.g.
    "/cd/VMU_001/PNA.BIN" (retrieved from the Ginsu launch context); 0 otherwise. */
 int  ginsu_self_path(char *out, size_t size);
+/* Argument `index` of the Ginsu command line (0 = the executable, then what
+   Ginsu.Command adds, e.g. "\VMU\POTATODC.BIN NOICE.VMS", quoted in GINSU.INI,
+   -> 1 = "NOICE.VMS"), backslashes as slashes; 0 when there is none. */
+int  ginsu_arg(int index, char *out, size_t size);
+/* The Ginsu base path (Ginsu.Path) as a /cd path, e.g. "/cd/VMU"; 0 when none. */
+int  ginsu_base_path(char *out, size_t size);
 
 const char *exit_target_name(void);   /* "GinBoot", "dcload" or "BIOS" */
 void potato_exit(void) __attribute__((noreturn));
