@@ -46,6 +46,16 @@
 #define CYC_VERIFY  1300
 #define CYC_TIMER   60
 
+/* Where each service goes back to the program: the instruction after the
+   jmpf in the program's own copy of the call table in flash (the BIOS's
+   "not1 ext,0 / jmpf" return, as in the disassembly) */
+#define RET_FM_WRT_EX   0x105
+#define RET_FM_WRTA_EX  0x10B
+#define RET_FM_VRF_EX   0x115
+#define RET_FM_PRD_EX   0x125
+#define RET_TIMER_EX    0x139
+#define RET_SLEEP_EX    0x145
+
 static void return_to_flash(vmue_state *vmu, vmue_u16 resume)
 {
     vmu->sfr[SFR_EXT] ^= 0x01;                      /* not1 ext,0 */
@@ -237,8 +247,8 @@ static vmue_u32 sleep_step(vmue_state *vmu)
     switch (vmu->hle_sleep_phase)
     {
     case 0:
-        vmue_mem_write(vmu, 0x127, 0x00);            /* VCCR: LCD off */
-        vmue_mem_write(vmu, 0x120, 0x00);            /* MCR */
+        vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_VCCR, 0x00);   /* LCD off */
+        vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_MCR, 0x00);
         vmu->hle_sleep_phase = 1;
         break;
         /* (BatteryCheck and BiosMode are saved and restored by the BIOS:
@@ -253,12 +263,12 @@ static vmue_u32 sleep_step(vmue_state *vmu)
     default:                                        /* wait for SLEEP */
         if (vmu->buttons & VMUE_BTN_SLEEP)
         {
-            vmue_mem_write(vmu, 0x120, 0x09);
-            vmue_mem_write(vmu, 0x127, 0x80);
+            vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_MCR, 0x09);
+            vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_VCCR, 0x80);   /* LCD on */
             vmu->ram[0][V_SLEEP_CTL] = 0x00;
             vmu->ram[0][V_IDLE_TICKS] = 0x01;
             vmu->hle_sleep_phase = 0;
-            return_to_flash(vmu, 0x145);
+            return_to_flash(vmu, RET_SLEEP_EX);
         }
         break;
     }
@@ -269,33 +279,33 @@ vmue_u32 vmue_hle_call(vmue_state *vmu)
 {
     switch (vmu->pc)
     {
-    case 0x100:
+    case VMUE_BIOS_FM_WRT_EX:
         fm_write(vmu);
-        return_to_flash(vmu, 0x105);
+        return_to_flash(vmu, RET_FM_WRT_EX);
         return CYC_WRITE;
-    case 0x108:
+    case VMUE_BIOS_FM_WRTA_EX:
         fm_write(vmu);
-        return_to_flash(vmu, 0x10B);
+        return_to_flash(vmu, RET_FM_WRTA_EX);
         return CYC_WRITE;
-    case 0x110:
+    case VMUE_BIOS_FM_VRF_EX:
         fm_verify(vmu);
-        return_to_flash(vmu, 0x115);
+        return_to_flash(vmu, RET_FM_VRF_EX);
         return CYC_VERIFY;
-    case 0x120:
+    case VMUE_BIOS_FM_PRD_EX:
         fm_read(vmu);
-        return_to_flash(vmu, 0x125);
+        return_to_flash(vmu, RET_FM_PRD_EX);
         return CYC_READ;
-    case 0x130:
+    case VMUE_BIOS_TIMER_EX:
         {
             vmue_u8 psw = vmu->sfr[SFR_PSW];         /* the BIOS preserves the caller's PSW */
             base_timer_service(vmu);
             vmu->sfr[SFR_PSW] = psw;
         }
-        return_to_flash(vmu, 0x139);
+        return_to_flash(vmu, RET_TIMER_EX);
         return CYC_TIMER;
-    case 0x140:
+    case VMUE_BIOS_SLEEP_EX:
         return sleep_step(vmu);
-    case 0x1F0:
+    case VMUE_BIOS_EXIT_EX:
         vmu->status = VMUE_EXITED;
         return 1;
     default:

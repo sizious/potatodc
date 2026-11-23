@@ -3,6 +3,13 @@
 
 #include <stdint.h>
 
+/* The screen PotatoDC draws (and THEME.INI's coordinates) */
+#define SCREEN_W 640
+#define SCREEN_H 480
+
+/* The VMU screen's frame, by default (and in the plain layout) */
+#define THEME_BEZEL_DEFAULT 0xFF303840u
+
 /*
  * A theme resides in a directory (embedded in romdisk as /rd/THEME, or provided
  * via a THEME folder on an SD card, optical disc, or host PC in normal mode):

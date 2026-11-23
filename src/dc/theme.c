@@ -197,7 +197,7 @@ static void layout_defaults(theme_layout *t)
     t->bar       = 0x40FFFFFF;
     t->lcd_on    = 0xFF222C3A;
     t->lcd_off   = 0xFFA4B49C;
-    t->bezel     = 0xFF303840;
+    t->bezel     = THEME_BEZEL_DEFAULT;
     t->name      = 0xFFFFE678;
     t->popup     = 0xE0181818;
     t->popup_border = 0xFFC8C8C8;
@@ -462,7 +462,7 @@ static int load_png(const char *path, pvr_image *img, int kind)
     im.format = PNG_FORMAT_RGBA;
     w = (int)im.width;
     h = (int)im.height;
-    if (kind == KIND_BG && w == 640 && h == 480)
+    if (kind == KIND_BG && w == SCREEN_W && h == SCREEN_H)
         tw = 1024, th = 512;
     else if (pow2(w) && pow2(h) && (kind != KIND_FONT || (w == 512 && h == 512)))
         tw = w, th = h;
@@ -822,16 +822,16 @@ static int draw_fullscreen(const pvr_image *im, float z)
            1024x512 from a 640x480 PNG) is drawn 1:1 from its top-left
            corner; anything else (Manifest's 512x512) is stretched. */
         float u1 = 1.0f, v1 = 1.0f;
-        if ((im->fmt & PVR_TXRFMT_NONTWIDDLED) && im->w >= 640 && im->h >= 480)
+        if ((im->fmt & PVR_TXRFMT_NONTWIDDLED) && im->w >= SCREEN_W && im->h >= SCREEN_H)
         {
-            u1 = 640.0f / im->w;
-            v1 = 480.0f / im->h;
+            u1 = (float)SCREEN_W / im->w;
+            v1 = (float)SCREEN_H / im->h;
         }
         v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = z;
         vertex(&v, PVR_CMD_VERTEX, 0, 0, 0, 0);
-        vertex(&v, PVR_CMD_VERTEX, 640, 0, u1, 0);
-        vertex(&v, PVR_CMD_VERTEX, 0, 480, 0, v1);
-        vertex(&v, PVR_CMD_VERTEX_EOL, 640, 480, u1, v1);
+        vertex(&v, PVR_CMD_VERTEX, SCREEN_W, 0, u1, 0);
+        vertex(&v, PVR_CMD_VERTEX, 0, SCREEN_H, 0, v1);
+        vertex(&v, PVR_CMD_VERTEX_EOL, SCREEN_W, SCREEN_H, u1, v1);
     }
     return 1;
 }

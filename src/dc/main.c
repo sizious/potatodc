@@ -53,14 +53,17 @@ extern const int snd_stream_drv_size;
  * real ARM7 (r0 holds the current CPSR with only I/F changed) and works in
  * emulators. Same fix as the Hitmen player.
  */
+#define ARM_MSR_CPSR_C_R0   0xE121F000u     /* msr CPSR_c, r0  (control field only) */
+#define ARM_MSR_CPSR_FC_R0  0xE129F000u     /* msr CPSR_fc, r0 (flags and control) */
+
 static void fix_sound_driver(void)
 {
     uint32_t *p = (uint32_t *)snd_stream_drv_data;
     int i;
     for (i = 0; i < snd_stream_drv_size / 4; i++)
-        if (p[i] == 0xe121f000)
+        if (p[i] == ARM_MSR_CPSR_C_R0)
         {
-            p[i] = 0xe129f000;
+            p[i] = ARM_MSR_CPSR_FC_R0;
             dcache_wback_range((uintptr_t)&p[i], 4);
             return;
         }
@@ -77,7 +80,7 @@ static void fix_sound_driver(void)
 #define TXT_ROWS        16     /* rows 0-15 end at y=432 (title-safe bottom) */
 
 #define LCD_SCALE       8      /* 384x256: leaves room for text inside the TV safe area */
-#define LCD_X           ((640 - VMUE_LCD_W * LCD_SCALE) / 2)
+#define LCD_X           ((SCREEN_W - VMUE_LCD_W * LCD_SCALE) / 2)
 #define LCD_Y           72
 
 
@@ -141,7 +144,10 @@ static uint8_t   *g_vms_data;
 /* Official VMU BIOS dumps (64 KB) found as VMU_BIOS.BIN, one per device;
    the menu picks one, or the built-in stand-ins (HLE) */
 #define BIOS_NAME   "VMU_BIOS.BIN"
-#define BIOS_SIZE   0x10000
+#define BIOS_SIZE   VMUE_ROM_SIZE
+#define LOAD_FILE_MAX  (2 * VMUE_FLASH_SIZE)   /* the largest file read (a whole .VMU is 128 KB) */
+#define VMS_DESC       0x10    /* VMS header: the long description (shown in the file list) */
+#define VMS_DESC_LEN   32
 #define BIOS_MAX    10
 static struct { uint8_t *data; char from[64]; char ver[40]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
@@ -208,7 +214,7 @@ static long load_file(const char *path, uint8_t **out)
     fseek(f, 0, SEEK_END);
     n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (n < 0 || n > 0x40000)            /* a VMU holds 128 KB: refuse anything huge */
+    if (n < 0 || n > LOAD_FILE_MAX)      /* refuse anything huge */
     {
         fclose(f);
         return -1;
@@ -288,8 +294,8 @@ static void read_description(vms_file *vf)
     {
         vmue_dci_info info;
         n = load_program(vf->path, &data, &info);
-        if (n >= (long)info.header_block * 512 + 0x30)
-            memcpy(vf->desc, data + info.header_block * 512 + 0x10, 32);
+        if (n >= (long)info.header_block * VMUE_BLOCK_SIZE + VMS_DESC + VMS_DESC_LEN)
+            memcpy(vf->desc, data + info.header_block * VMUE_BLOCK_SIZE + VMS_DESC, VMS_DESC_LEN);
         n = 0x24;                           /* desc is filled: clean it below */
     }
     else
@@ -371,7 +377,7 @@ static void add_bios(const char *path, int quiet)
         free(size < 0 ? NULL : data);
         return;
     }
-    if (size != BIOS_SIZE || data[0x100] == 0xFF || data[0x1F0] == 0xFF)
+    if (size != BIOS_SIZE || data[VMUE_BIOS_FM_WRT_EX] == 0xFF || data[VMUE_BIOS_EXIT_EX] == 0xFF)   /* its service table is there */
     {
         if (!quiet)
             printf("bios: %s ignored (%ld bytes, not a VMU BIOS)\n", path, size);
@@ -755,6 +761,19 @@ static int        g_bar_y = -1;      /* highlight bar behind the selected row */
 /* Confirmation popup (menu items that lose the running state): its box,
    drawn behind the text when w > 0 (see draw_text_layer) */
 static int        g_popup_x, g_popup_y, g_popup_w, g_popup_h;
+/* Colours. Plain layout text (RGB565, as rgb565() below, but a constant) */
+#define RGB565(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+#define WHITE   RGB565(255, 255, 255)
+#define GREY    RGB565(120, 120, 120)
+#define LIGHT   RGB565(200, 200, 200)
+#define YELLOW  RGB565(255, 230, 120)
+#define RED     RGB565(255, 120, 120)
+#define GREEN   RGB565(0, 255, 0)          /* copy: done */
+#define ORANGE  RGB565(255, 64, 0)         /* copy: failed */
+#define VERSION_GREY RGB565(150, 150, 150) /* plain splash: the version */
+/* ... and ARGB for the PowerVR */
+#define PLAIN_BG_ARGB  0xFF101418u       /* background without a theme image */
+
 /* A short notice ("Settings saved to VMU A1"), shown for NOTICE_MS over
    any screen, in the popup's colours; its box like the popup's */
 #define NOTICE_MS 3000
@@ -765,8 +784,8 @@ static int        g_notice_x, g_notice_y, g_notice_w, g_notice_h;
 /* VMU screen on the TV: big in the classic layout, where THEME.INI says in
    the theme layout (apply_layout) */
 static float      g_lcd_scale = 8;
-static int        g_lcd_x = (640 - 48 * 8) / 2, g_lcd_y = 72, g_bezel = 16;
-static uint32_t   g_bezel_argb = 0xFF303840;
+static int        g_lcd_x = (SCREEN_W - VMUE_LCD_W * 8) / 2, g_lcd_y = 72, g_bezel = 16;
+static uint32_t   g_bezel_argb = THEME_BEZEL_DEFAULT;
 #undef  LCD_SCALE
 #undef  LCD_X
 #undef  LCD_Y
@@ -996,7 +1015,7 @@ static void txt_upload(void)
     if (!theme_has_font())
     {
         if (notice_active())                /* plain layout: the notice on row 14 */
-            txt_line(14, 0xFF2F, g_notice);   /* RGB565 of (255, 230, 120), as YELLOW */
+            txt_line(14, YELLOW, g_notice);
         pvr_txr_load(g_txt_pix, g_txt_tex, TXT_W * TXT_H * 2);
     }
 }
@@ -1375,7 +1394,7 @@ static int header_text(const uint8_t *p, int n, int min_chars)
 static int looks_like_game(const uint8_t *d, long n)
 {
     int a, jumps = 0;
-    if (n < 0x280)
+    if (n < VMUE_GAME_HEADER + VMUE_HEADER_SIZE)
         return 0;
     for (a = 0; a <= 0x4B; a = a ? a + 8 : 3)
     {
@@ -1385,7 +1404,7 @@ static int looks_like_game(const uint8_t *d, long n)
     }
     if (jumps >= 8)
         return 1;
-    return !header_text(d, 16, 4) && header_text(d + 0x200, 16, 1);   /* 4: not two stray bytes of code */
+    return !header_text(d, 16, 4) && header_text(d + VMUE_GAME_HEADER, 16, 1);   /* 4: not two stray bytes of code */
 }
 
 /* The VMU chosen in the menu (VMU: Auto = the first one found) */
@@ -1761,7 +1780,7 @@ static void render_frame(void)
     pvr_list_begin(PVR_LIST_OP_POLY);
     if (!theme_draw_background(g_copy_screen ? BG_MENU : g_menu == 2 ? BG_ABOUT : g_menu ? BG_MENU
                                : g_playing ? BG_PLAY : BG_MENU, 1.0f))
-        quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
+        quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, SCREEN_W, SCREEN_H, 0, 0, PLAIN_BG_ARGB, 1.0f);
     if (g_playing && !g_copy_screen && !g_menu)
     {
         quad(0, 0, 0, PVR_LIST_OP_POLY, LCD_X - g_bezel, LCD_Y - g_bezel,
@@ -1831,24 +1850,19 @@ static void do_copy(void)
 /* Screens                                                                */
 /* ---------------------------------------------------------------------- */
 
-#define GREY   rgb565(120, 120, 120)
-#define LIGHT  rgb565(200, 200, 200)
-#define YELLOW rgb565(255, 230, 120)
-#define RED    rgb565(255, 120, 120)
-
 static void draw_copy_text(void)
 {
     int i;
     txt_clear();
-    txt_line(0, 0xFFFF, g_copy_screen == 1 ? "Copy to VMU" : "Copy to VMU: done");
+    txt_line(0, WHITE, g_copy_screen == 1 ? "Copy to VMU" : "Copy to VMU: done");
     for (i = 0; i < 4; i++)
-        txt_line(2 + i, i < 2 ? 0xFFFF : g_prog_active ? YELLOW : g_copy.ok ? 0x07E0 : 0xF800 | 0x0200, g_copy.line[i]);
+        txt_line(2 + i, i < 2 ? WHITE : g_prog_active ? YELLOW : g_copy.ok ? GREEN : ORANGE, g_copy.line[i]);
     if (g_prog_active)
-        txt_line(15, 0xFFFF, "Please wait...");
+        txt_line(15, WHITE, "Please wait...");
     else if (g_copy_screen == 1 && g_copy.ok)
-        txt_line(15, 0xFFFF, "A: write   B: cancel");
+        txt_line(15, WHITE, "A: write   B: cancel");
     else
-        txt_line(15, 0xFFFF, "B: back");
+        txt_line(15, WHITE, "B: back");
     txt_upload();
 }
 
@@ -1860,7 +1874,7 @@ static void draw_browser_text(void)
     size_t n = strlen(g_cwd);
 
     txt_clear();
-    txt_line(0, 0xFFFF, "PotatoDC - VMU Emulator");
+    txt_line(0, WHITE, "PotatoDC - VMU Emulator");
     /* path, cut on the left to fit 40 columns */
     snprintf(line, sizeof line, "%.40s", !g_cwd[0] ? "Choose a device" : n > 40 ? g_cwd + n - 40 : g_cwd);
     txt_line(1, GREY, line);
@@ -1872,7 +1886,7 @@ static void draw_browser_text(void)
         const dir_entry *e = &g_ent[g_top + i];
         int cur = g_top + i == g_sel;
         snprintf(line, sizeof line, "%c %s%.36s", cur ? '>' : ' ', e->dir && strcmp(e->name, "..") && g_cwd[0] ? "/" : "", e->name);
-        txt_line(LIST_ROW + i, cur ? YELLOW : e->dir ? LIGHT : 0xFFFF, line);
+        txt_line(LIST_ROW + i, cur ? YELLOW : e->dir ? LIGHT : WHITE, line);
     }
 
     sel = selected_file();
@@ -1888,7 +1902,7 @@ static void draw_play_text(void)
 {
     char line[80];
     txt_clear();
-    txt_line(13, 0xFFFF, g_cur.desc);
+    txt_line(13, WHITE, g_cur.desc);
     txt_line(14, GREY, "X: SLEEP  Y: MODE  START: menu");
     snprintf(line, sizeof line, "Sound %s  %s", g_muted ? "off" : "on", save_status());
     txt_line(15, GREY, line);
@@ -2853,7 +2867,7 @@ static void draw_menu_text(void)
     int items[MENU_MAX], n = menu_items(items), i;
     char hint[160], line[LINE_BUF];
     txt_clear();
-    txt_line(0, 0xFFFF, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
+    txt_line(0, WHITE, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
     if (g_confirm >= 0)
     {
         char lines[4][LINE_BUF];
@@ -2861,7 +2875,7 @@ static void draw_menu_text(void)
         confirm_question(g_confirm, hint, sizeof hint);
         m = wrap(hint, 40, lines, 4);
         for (k = 0; k < m; k++)
-            txt_line(LIST_ROW + 2 + k, 0xFFFF, lines[k]);
+            txt_line(LIST_ROW + 2 + k, WHITE, lines[k]);
         txt_line(15, GREY, g_confirm == CONFIRM_MODE ? "START: quit  B: keep playing" : "START: confirm  B: cancel");
         txt_upload();
         return;
@@ -2869,7 +2883,7 @@ static void draw_menu_text(void)
     for (i = 0; i < n; i++)
     {
         snprintf(line, sizeof line, "%c %s", i == g_menu_sel ? '>' : ' ', menu_label(items[i]));
-        txt_line(LIST_ROW + i, i == g_menu_sel ? YELLOW : 0xFFFF, line);
+        txt_line(LIST_ROW + i, i == g_menu_sel ? YELLOW : WHITE, line);
     }
     menu_hint(items[g_menu_sel < n ? g_menu_sel : 0], hint, sizeof hint);
     {
@@ -2891,7 +2905,7 @@ static void draw_credits_text(void)
     int i;
     build_credits(40);
     txt_clear();
-    txt_line(0, 0xFFFF, "About");
+    txt_line(0, WHITE, "About");
     for (i = 0; i < 11 && g_credits_top + i < g_ncredits; i++)
         txt_line(2 + i, i == 0 && g_credits_top == 0 ? YELLOW : LIGHT, g_credit_lines[g_credits_top + i]);
     txt_line(15, GREY, "D-pad: scroll  B: back");
@@ -2906,7 +2920,7 @@ static void panel_notice(void)
         return;
     g_notice_w = (int)strlen(g_notice) * size + 24;
     g_notice_h = size + 16;
-    g_notice_x = (640 - g_notice_w) / 2;
+    g_notice_x = (SCREEN_W - g_notice_w) / 2;
     g_notice_y = 376;
     txt_argb(g_notice_x + 12, g_notice_y + 8, size, g_theme.popup_fg ? g_theme.popup_fg : g_theme.text, g_notice);
 }
@@ -2987,7 +3001,7 @@ static int start_bios(void)
     {
         uint8_t *data;
         long n = load_file(g_bios_image, &data);
-        if (n == VMUE_FLASH_SIZE && data[255 * 512] == 0x55)   /* a formatted VMU */
+        if (n == VMUE_FLASH_SIZE && data[VMUE_ROOT_BLOCK * VMUE_BLOCK_SIZE] == VMUE_FORMATTED)
         {
             memcpy(g_vmu.flash, data, VMUE_FLASH_SIZE);
             image = 1;
@@ -3047,7 +3061,7 @@ static void apply_layout(void)
     {
         s = 8; x = -1; y = 64; b = 16;           /* screen + icons end at y 354 */
         g_list_rows = 10;
-        g_bezel_argb = 0xFF303840;
+        g_bezel_argb = THEME_BEZEL_DEFAULT;
     }
     /* status icons strip under the screen (THEME.INI [icons]; always in the
        classic layout) */
@@ -3058,19 +3072,19 @@ static void apply_layout(void)
     if (s < 1) s = 1;
     w = VMUE_LCD_W * s + 2 * b;
     h = VMUE_LCD_H * s + g_strip + 2 * b;
-    if (w > 640 || h > 480)
+    if (w > SCREEN_W || h > SCREEN_H)
     {
-        float k = (640.0f - 2 * b) / VMUE_LCD_W, k2 = (480.0f - 2 * b - g_strip) / VMUE_LCD_H;
+        float k = ((float)SCREEN_W - 2 * b) / VMUE_LCD_W, k2 = ((float)SCREEN_H - 2 * b - g_strip) / VMUE_LCD_H;
         s = k < k2 ? k : k2;
         w = VMUE_LCD_W * s + 2 * b;
         h = VMUE_LCD_H * s + g_strip + 2 * b;
         printf("theme: VMU screen too big, scale reduced to %.2f\n", (double)s);
     }
-    if (x < 0) x = (int)((640 - (w - 2 * b)) / 2);          /* x = center */
+    if (x < 0) x = (int)((SCREEN_W - (w - 2 * b)) / 2);          /* x = center */
     if (x - b < 0) x = b;
-    if (x + w - b > 640) x = (int)(640 - w + b);
+    if (x + w - b > SCREEN_W) x = (int)(SCREEN_W - w + b);
     if (y - b < 0) y = b;
-    if (y + h - b > 480) y = (int)(480 - h + b);
+    if (y + h - b > SCREEN_H) y = (int)(SCREEN_H - h + b);
     g_lcd_scale = s;
     g_lcd_x = x;
     g_lcd_y = y;
@@ -3104,18 +3118,18 @@ static void splash_text(int image)
     }
     else if (theme_has_font())
     {
-        txt_argb((640 - 8 * 32) / 2, 128, 32, g_theme.text, "PotatoDC");
+        txt_argb((SCREEN_W - 8 * 32) / 2, 128, 32, g_theme.text, "PotatoDC");
         for (i = 0; i < 3; i++)
-            txt_argb((640 - (int)strlen(lines[i]) * 16) / 2, 180 + i * 24, 16, i ? g_theme.light : g_theme.highlight, lines[i]);
+            txt_argb((SCREEN_W - (int)strlen(lines[i]) * 16) / 2, 180 + i * 24, 16, i ? g_theme.light : g_theme.highlight, lines[i]);
         if (g_theme.version.lines > 0)
             txt_argb(g_theme.version.x, g_theme.version.y, g_theme.version.size, VERSION_COLOR, potato_version());
     }
     else
     {
-        txt_at((640 - 8 * 12) / 2, 168, 12, 0xFFFF, "PotatoDC");
+        txt_at((SCREEN_W - 8 * 12) / 2, 168, 12, WHITE, "PotatoDC");
         for (i = 0; i < 3; i++)
-            txt_at((640 - (int)strlen(lines[i]) * 12) / 2, 216 + i * 24, 12, i ? rgb565(200, 200, 200) : rgb565(255, 230, 120), lines[i]);
-        txt_at((640 - (int)strlen(potato_version()) * 12) / 2, 312, 12, rgb565(150, 150, 150), potato_version());
+            txt_at((SCREEN_W - (int)strlen(lines[i]) * 12) / 2, 216 + i * 24, 12, i ? LIGHT : YELLOW, lines[i]);
+        txt_at((SCREEN_W - (int)strlen(potato_version()) * 12) / 2, 312, 12, VERSION_GREY, potato_version());
     }
     txt_upload();
 }
@@ -3151,12 +3165,12 @@ static void run_splash(void)
         pvr_scene_begin();
         pvr_list_begin(PVR_LIST_OP_POLY);
         if (!theme_draw_splash(1.0f) && !theme_draw_background(BG_MENU, 1.0f))
-            quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, 640, 480, 0, 0, 0xFF101418, 1.0f);
+            quad(0, 0, 0, PVR_LIST_OP_POLY, 0, 0, SCREEN_W, SCREEN_H, 0, 0, PLAIN_BG_ARGB, 1.0f);
         pvr_list_finish();
         pvr_list_begin(PVR_LIST_TR_POLY);
         draw_text_layer();
         /* fade: black on top, transparent when a = 255 */
-        quad(0, 0, 0, PVR_LIST_TR_POLY, 0, 0, 640, 480, 0, 0, (uint32_t)(255 - a) << 24, 9.0f);
+        quad(0, 0, 0, PVR_LIST_TR_POLY, 0, 0, SCREEN_W, SCREEN_H, 0, 0, (uint32_t)(255 - a) << 24, 9.0f);
         pvr_list_finish();
         pvr_scene_finish();
     }

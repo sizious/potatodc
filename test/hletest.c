@@ -60,7 +60,7 @@ int main(void)
     /* 10-block game: pages 0..19 are its own (FmAddrHi <= 2*9+1 = 19) */
     load(10);
     for (i = 0; i < 128; i++) vmue_mem_write(&vmu, (vmue_u16)(0x80 + i), (vmue_u8)i);
-    call(0x100, 0, 0x13, 0x85);
+    call(VMUE_BIOS_FM_WRT_EX, 0, 0x13, 0x85);
     CHECK(vmu.sfr[SFR_ACC] == 0x00, "write inside the game (page $13) accepted");
     CHECK(vmu.flash[0x1380] == 0 && vmu.flash[0x13FF] == 127, "address rounded down to $1380");
     CHECK(vmu.flash[0x1300] == 0x11, "the other half page untouched");
@@ -69,21 +69,21 @@ int main(void)
     CHECK(vmu.sfr[SFR_TRL] == 0xFF && vmu.sfr[SFR_TRH] == 0x13, "TRH:TRL on the last byte written");
     CHECK(vmu.sfr[SFR_XBNK] == 0x02 && vmu.xram[2][4] == 0, "flash icon helper leaves XBNK=2, icon off");
 
-    call(0x108, 0, 0x14, 0x00);
+    call(VMUE_BIOS_FM_WRTA_EX, 0, 0x14, 0x00);
     CHECK(vmu.sfr[SFR_ACC] == 0xFF && vmu.flash[0x1400] == 0x00, "write past the game (page $14) refused");
     CHECK(vmu.pc == 0x10B, "FM_WRTA_EX returns to flash $010B");
 
-    call(0x100, 1, 0x00, 0x00);
+    call(VMUE_BIOS_FM_WRT_EX, 1, 0x00, 0x00);
     CHECK(vmu.sfr[SFR_ACC] == 0xFF, "write to flash bank 1 refused");
 
     load(1);
-    call(0x100, 0, 0x00, 0x00);
+    call(VMUE_BIOS_FM_WRT_EX, 0, 0x00, 0x00);
     CHECK(vmu.sfr[SFR_ACC] == 0xFF, "one-block game: write refused, as the BIOS does");
 
     /* read: from $x80 copies 128 bytes, ACC/R0 end at $00 */
     load(10);
     vmu.flash[0x1080] = 0xAB; vmu.flash[0x10FF] = 0xCD;
-    call(0x120, 0, 0x10, 0x80);
+    call(VMUE_BIOS_FM_PRD_EX, 0, 0x10, 0x80);
     CHECK(vmue_mem_read(&vmu, 0x80) == 0xAB && vmue_mem_read(&vmu, 0xFF) == 0xCD, "FM_PRD_EX reads 128 bytes");
     CHECK(vmu.sfr[SFR_ACC] == 0x00 && vmu.sfr[SFR_TRL] == 0x00 && vmu.pc == 0x125, "FM_PRD_EX registers and return");
     CHECK(vmu.sfr[SFR_FPR] == 0x00, "FPR = FmBank");
@@ -91,17 +91,17 @@ int main(void)
     /* read from a 256-byte boundary: still 128 bytes, RAM below $80 untouched */
     vmu.flash[0x2000] = 0x5A; vmu.flash[0x207F] = 0xA5; vmu.flash[0x2080] = 0x77;
     vmue_mem_write(&vmu, 0x40, 0x99);
-    call(0x120, 0, 0x20, 0x00);
+    call(VMUE_BIOS_FM_PRD_EX, 0, 0x20, 0x00);
     CHECK(vmue_mem_read(&vmu, 0x80) == 0x5A && vmue_mem_read(&vmu, 0xFF) == 0xA5, "FM_PRD_EX from $xx00 reads $xx00-$xx7F");
     CHECK(vmue_mem_read(&vmu, 0x40) == 0x99 && vmue_mem_read(&vmu, 0x7E) == 0x20, "RAM $00-$7F (params) not overwritten");
     CHECK(vmu.sfr[SFR_TRL] == 0x80 && vmu.sfr[SFR_ACC] == 0x00, "TRL = start + $80, ACC = 0");
 
     /* verify: identical -> 0, else the XOR of the first difference */
-    call(0x120, 0, 0x10, 0x80);
-    call(0x110, 0, 0x10, 0x80);
+    call(VMUE_BIOS_FM_PRD_EX, 0, 0x10, 0x80);
+    call(VMUE_BIOS_FM_VRF_EX, 0, 0x10, 0x80);
     CHECK(vmu.sfr[SFR_ACC] == 0x00 && vmu.pc == 0x115, "FM_VRF_EX match");
     vmue_mem_write(&vmu, 0x90, (vmue_u8)(vmue_mem_read(&vmu, 0x90) ^ 0x0F));
-    call(0x110, 0, 0x10, 0x80);
+    call(VMUE_BIOS_FM_VRF_EX, 0, 0x10, 0x80);
     CHECK(vmu.sfr[SFR_ACC] == 0x0F, "FM_VRF_EX mismatch gives the XOR");
 
     /* TIMER_EX: half-second tick, PSW kept, counters */
@@ -111,7 +111,7 @@ int main(void)
     {
         vmue_u8 psw = vmu.sfr[SFR_PSW];
         vmue_u8 idle = vmu.ram[0][0x33];
-        call(0x130, 0, 0, 0);
+        call(VMUE_BIOS_TIMER_EX, 0, 0, 0);
         CHECK(vmu.sfr[SFR_PSW] == psw && vmu.pc == 0x139, "TIMER_EX keeps PSW, returns to $0139");
         CHECK(vmu.ram[0][0x18] == (2000 & 0xFF) && vmu.ram[0][0x19] == 1 && vmu.ram[0][0x1A] == 1, "new year 2000");
         CHECK(vmu.ram[0][0x1F] == 1 && vmu.ram[0][0x51] == (500 & 0xFF), "2000 is leap, year/4 = 500");

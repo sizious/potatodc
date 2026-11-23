@@ -12,7 +12,7 @@
  */
 #include "vmu.h"
 
-#define BLK 512
+#define BLK VMUE_BLOCK_SIZE
 
 static vmue_u16 rd16(const vmue_u8 *p)
 {
@@ -27,11 +27,11 @@ int vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_
     vmue_u32 n = 0;
     int k;
 
-    if (size != 256UL * BLK)
+    if (size != VMUE_FLASH_SIZE)
         return -1;
-    root = img + 255UL * BLK;
+    root = img + (vmue_u32)VMUE_ROOT_BLOCK * BLK;
     for (k = 0; k < 16; k++)
-        if (root[k] != 0x55)
+        if (root[k] != VMUE_FORMATTED)
             return -1;                       /* not formatted */
     fat = img + (vmue_u32)rd16(root + 0x46) * BLK;
     dir_last = rd16(root + 0x4A);

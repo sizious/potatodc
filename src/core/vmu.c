@@ -269,16 +269,16 @@ static void sfr_write(vmue_state *vmu, vmue_u8 a, vmue_u8 v)
 
 vmue_u8 vmue_mem_read(vmue_state *vmu, vmue_u16 addr)
 {
-    addr &= 0x1FF;
+    addr &= VMUE_DATA_MASK;
 #ifdef VMUE_TRACE
     vmue_trace_mem(vmu, addr, 0, 0);
 #endif
-    if (addr < 0x100)
+    if (addr < VMUE_SFR_BASE)
         return vmu->ram[(vmu->sfr[SFR_PSW] & PSW_RAMBK0) ? 1 : 0][addr];
-    if (addr < 0x180)
-        return sfr_read(vmu, (vmue_u8)(addr - 0x100));
+    if (addr < VMUE_XRAM_BASE)
+        return sfr_read(vmu, (vmue_u8)(addr - VMUE_SFR_BASE));
 
-    addr -= 0x180;
+    addr -= VMUE_XRAM_BASE;
     switch (vmu->sfr[SFR_XBNK])
     {
     case 0:
@@ -297,22 +297,22 @@ vmue_u8 vmue_mem_read(vmue_state *vmu, vmue_u16 addr)
 
 void vmue_mem_write(vmue_state *vmu, vmue_u16 addr, vmue_u8 value)
 {
-    addr &= 0x1FF;
+    addr &= VMUE_DATA_MASK;
 #ifdef VMUE_TRACE
     vmue_trace_mem(vmu, addr, value, 1);
 #endif
-    if (addr < 0x100)
+    if (addr < VMUE_SFR_BASE)
     {
         vmu->ram[(vmu->sfr[SFR_PSW] & PSW_RAMBK0) ? 1 : 0][addr] = value;
         return;
     }
-    if (addr < 0x180)
+    if (addr < VMUE_XRAM_BASE)
     {
-        sfr_write(vmu, (vmue_u8)(addr - 0x100), value);
+        sfr_write(vmu, (vmue_u8)(addr - VMUE_SFR_BASE), value);
         return;
     }
 
-    addr -= 0x180;
+    addr -= VMUE_XRAM_BASE;
     switch (vmu->sfr[SFR_XBNK])
     {
     case 0:
@@ -346,7 +346,7 @@ static vmue_u8 pop(vmue_state *vmu)
 static vmue_u16 ri_addr(vmue_state *vmu, int j)
 {
     vmue_u16 reg = (vmue_u16)(((vmu->sfr[SFR_PSW] & 0x18) >> 1) | j);
-    return (vmue_u16)(((j & 2) ? 0x100 : 0) | vmue_mem_read(vmu, reg));
+    return (vmue_u16)(((j & 2) ? VMUE_SFR_BASE : 0) | vmue_mem_read(vmu, reg));   /* R2/R3: SFRs and XRAM */
 }
 
 /* ------------------------------------------------------------------ */
@@ -1035,7 +1035,7 @@ vmue_u32 vmue_step(vmue_state *vmu)
     if (vmu->status != VMUE_RUNNING)
         return 1;
 
-    if (vmu->bank == VMUE_BANK_ROM && vmu->rom != 0 && vmu->pc == 0x1F0 && !vmu->bios_menu)
+    if (vmu->bank == VMUE_BANK_ROM && vmu->rom != 0 && vmu->pc == VMUE_BIOS_EXIT_EX && !vmu->bios_menu)
     {
         /* EXIT_EX with an official BIOS: normally returns to its own system menu (clock
            mode); stop here as with HLE routines, allowing the frontend to handle exit. */

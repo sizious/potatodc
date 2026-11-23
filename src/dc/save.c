@@ -177,9 +177,9 @@ void save_start(vmue_state *vmu, const uint8_t *vms, uint32_t size, const char *
     g_saved_ok = 0;
     g_size = size;
     g_crc = crc32(vms, size);
-    g_span = (size + 511) & ~511u;
-    if (g_span > 0x10000)
-        g_span = 0x10000;
+    g_span = (size + VMUE_BLOCK_SIZE - 1) & ~(uint32_t)(VMUE_BLOCK_SIZE - 1);  /* whole blocks */
+    if (g_span > VMUE_GAME_AREA)
+        g_span = VMUE_GAME_AREA;
     g_orig = (uint8_t *)calloc(1, g_span);
     if (g_orig)
         memcpy(g_orig, vms, size < g_span ? size : g_span);
@@ -278,9 +278,9 @@ static int write_save(vmue_state *vmu)
         return -1;
     }
     size = (pkglen + 511) & ~511;
-    if (size / 512 > SAVE_MAX_BLOCKS)
+    if (size / VMUE_BLOCK_SIZE > SAVE_MAX_BLOCKS)
     {
-        snprintf(g_status, sizeof g_status, "Save: too big (%d blocks)", size / 512);
+        snprintf(g_status, sizeof g_status, "Save: too big (%d blocks)", size / VMUE_BLOCK_SIZE);
         free(pkgdata); free(payload);
         return -1;
     }
@@ -312,7 +312,7 @@ static int write_save(vmue_state *vmu)
                     g_saved_ok = 1;
                     snprintf(g_status, sizeof g_status, "Save: saved, VMU %s", where);
                     printf("save: %s (%lu pages, %d blocks) on VMU %s\n", g_name,
-                           (unsigned long)changed, size / 512, where);
+                           (unsigned long)changed, size / VMUE_BLOCK_SIZE, where);
                 }
                 else
                     snprintf(g_status, sizeof g_status, "Save: VMU %s full?", where);
@@ -459,7 +459,7 @@ int settings_write(const uint8_t *data, int len, char where[3], int *port, int *
         }
     }
     if (rv == 0)
-        printf("settings: %s (%d blocks) saved on VMU %s\n", SETTINGS_FILE, size / 512, where);
+        printf("settings: %s (%d blocks) saved on VMU %s\n", SETTINGS_FILE, size / VMUE_BLOCK_SIZE, where);
     else if (!tried)
         rv = -1;                            /* no VMU at all */
     else

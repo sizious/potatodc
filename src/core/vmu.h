@@ -25,6 +25,14 @@ typedef long           vmue_s32;
 
 #define VMUE_ROM_SIZE      0x10000
 #define VMUE_FLASH_SIZE    0x20000
+
+/* VMU file system in flash */
+#define VMUE_BLOCK_SIZE    512
+#define VMUE_ROOT_BLOCK    255    /* starts with 16 x VMUE_FORMATTED when formatted */
+#define VMUE_FORMATTED     0x55
+#define VMUE_GAME_AREA     0x10000  /* blocks 0..127: where a game lives, and what it may write */
+#define VMUE_GAME_HEADER   0x200  /* a game's VMS header: block 1, after the interrupt vectors */
+#define VMUE_HEADER_SIZE   0x80   /* VMS header (names, icon count, ...), before the icons */
 #define VMUE_LCD_W         48
 #define VMUE_LCD_H         32
 #define VMUE_LCD_BYTES     (VMUE_LCD_W * VMUE_LCD_H / 8)   /* 192, 6 bytes per row, MSB = leftmost */
@@ -59,14 +67,31 @@ typedef long           vmue_s32;
 /* Audio ring buffer (signed 16-bit mono) */
 #define VMUE_AUDIO_RING    4096   /* power of two */
 
+/* Data memory: 9-bit addresses */
+#define VMUE_RAM_SIZE      0x100  /* $000-$0FF: RAM, the bank PSW.RAMBK0 selects */
+#define VMUE_SFR_BASE      0x100  /* $100-$17F: special function registers (SFR_*) */
+#define VMUE_SFR_COUNT     0x80
+#define VMUE_XRAM_BASE     0x180  /* $180-$1FF: XRAM (LCD, icons), the bank XBNK selects */
+#define VMUE_XRAM_SIZE     0x80
+#define VMUE_DATA_MASK     0x1FF
+
+/* BIOS services: the ROM addresses a program calls (Sega's names, see vmu_hle.c) */
+#define VMUE_BIOS_FM_WRT_EX   0x100   /* write 128 bytes of RAM $80-$FF to flash */
+#define VMUE_BIOS_FM_WRTA_EX  0x108   /* same */
+#define VMUE_BIOS_FM_VRF_EX   0x110   /* compare flash with RAM $80-$FF */
+#define VMUE_BIOS_FM_PRD_EX   0x120   /* read flash into RAM $80-$FF */
+#define VMUE_BIOS_TIMER_EX    0x130   /* base timer interrupt: clock */
+#define VMUE_BIOS_SLEEP_EX    0x140   /* LCD off until SLEEP */
+#define VMUE_BIOS_EXIT_EX     0x1F0   /* leave the program (MODE) */
+
 typedef struct vmue_state
 {
     /* --- memory --- */
     const vmue_u8 *rom;              /* optional 64 KB BIOS image, NULL = built-in stand-ins */
     vmue_u8  flash[VMUE_FLASH_SIZE];
-    vmue_u8  ram[2][0x100];          /* main RAM banks 0 (system) and 1 (application) */
-    vmue_u8  sfr[0x80];              /* 0x100-0x17F */
-    vmue_u8  xram[3][0x80];          /* 0x180-0x1FF, banks 0-2 (bank 2 = icons, 6 bytes used) */
+    vmue_u8  ram[2][VMUE_RAM_SIZE];  /* main RAM banks 0 (system) and 1 (application) */
+    vmue_u8  sfr[VMUE_SFR_COUNT];    /* VMUE_SFR_BASE: $100-$17F */
+    vmue_u8  xram[3][VMUE_XRAM_SIZE];/* VMUE_XRAM_BASE: $180-$1FF, banks 0-2 (bank 2 = icons, 6 bytes used) */
     vmue_u8  wram[0x200];            /* Maple work RAM, reached through VTRBF */
     vmue_u8  t1lr, t1hr;             /* timer 1 reload values (share addresses with T1L/T1H) */
 
@@ -183,7 +208,7 @@ void    vmue_trace_exec(vmue_state *vmu, vmue_u16 pc, vmue_u8 b0, vmue_u8 b1, vm
 #endif           /* returns CPU cycles consumed */
 void    vmue_hle_clock_tick(vmue_state *vmu);
 
-/* SFR offsets (address - 0x100) */
+/* SFR offsets (address - VMUE_SFR_BASE) */
 #define SFR_ACC    0x00
 #define SFR_PSW    0x01
 #define SFR_B      0x02

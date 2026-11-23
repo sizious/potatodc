@@ -197,7 +197,8 @@ int ginsu_base_path(char *out, size_t size)
 extern const uint32_t ginboot_inv[], ginboot_inv_end[];
 extern const uint32_t exitgo_start[], exitgo_end[];
 
-#define GINBOOT_AREA_END 0x8C02C000u    /* GinBoot is copied to 0x8C010000.. */
+#define PROGRAM_START    0x8C010000u    /* where a Dreamcast program runs (PotatoDC, GinBoot) */
+#define GINBOOT_AREA_END 0x8C02C000u    /* GinBoot is copied to PROGRAM_START.. */
 void arch_shutdown(void);           /* kernel/arch/dreamcast/kernel/init.c */
 #define P2(a) ((((uintptr_t)(a)) & 0x1FFFFFFFu) | 0xA0000000u)
 
@@ -214,7 +215,7 @@ static void launch_ginboot(void)
     size_t i;
 
     if (!img || !tramp || (uintptr_t)img < GINBOOT_AREA_END || (uintptr_t)tramp < GINBOOT_AREA_END
-        || words * 4 > GINBOOT_AREA_END - 0x8C010000u)
+        || words * 4 > GINBOOT_AREA_END - PROGRAM_START)
     {
         printf("exit: cannot place GinBoot (img %p, code %p)\n", (void *)img, (void *)tramp);
         return;
