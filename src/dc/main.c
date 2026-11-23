@@ -85,6 +85,15 @@ static void fix_sound_driver(void)
 
 
 #define PERSIST         96      /* 0..255: how much of the previous frame stays */
+#define LCD_TEX_W       64      /* the emulated screen's texture (48x32 used) */
+#define LCD_TEX_H       32
+#define LCD_ROW_BYTES   (VMUE_LCD_W / 8)
+#define VMU_SEND_MS     50      /* the real VMUs' screens: at most ~20 updates/s */
+#define PROG_UPDATE_MS  33      /* the copy progress bar: at most ~30 updates/s */
+#define BEEP_WAIT_MS    500     /* Exit: how long the last beep may still play */
+#define STICK_DEADZONE  64      /* analog stick, -128..127: past this it is the D-pad */
+#define US_PER_S        1000000
+#define STALL_MAX_US    100000  /* after a stall, don't race to catch up */
 
 #define MAX_ENTRIES     256
 #define LIST_ROW        3       /* browser list: rows 3..12 */
@@ -122,7 +131,7 @@ static int        g_selinfo_idx = -1;
 
 static pvr_ptr_t  g_lcd_tex;
 static pvr_ptr_t  g_txt_tex;
-static uint16_t   g_lcd_pix[64 * 32] __attribute__((aligned(32)));
+static uint16_t   g_lcd_pix[LCD_TEX_W * LCD_TEX_H] __attribute__((aligned(32)));
 static uint16_t  *g_txt_pix;
 static uint8_t    g_level[VMUE_LCD_W * VMUE_LCD_H];   /* 0 = off, 255 = on */
 static uint8_t    g_lcd_bits[VMUE_LCD_BYTES];
@@ -752,6 +761,7 @@ static const vms_file *selected_file(void)
 #define FONT_X     60           /* centred, inside the title-safe area */
 #define MAX_ITEMS  96
 #define LINE_BUF   64                 /* a text line, with its name marks */
+#define COLS_MAX   51                 /* the widest text box, in characters (fits LINE_BUF) */
 
 typedef struct
 {
@@ -769,7 +779,7 @@ static int        g_bar_y = -1;      /* highlight bar behind the selected row */
 /* Confirmation popup (menu items that lose the running state): its box,
    drawn behind the text when w > 0 (see draw_text_layer) */
 static int        g_popup_x, g_popup_y, g_popup_w, g_popup_h;
-/* Colours. Plain layout text (RGB565, as rgb565() below, but a constant) */
+/* Colours, RGB565: plain layout text, and the screen's texture */
 #define RGB565(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 #define RGB565_ARGB(c)  (ARGB_OPAQUE | (((uint32_t)(c) & 0xF800) << 8) | (((uint32_t)(c) & 0x07E0) << 5) \
                         | (((uint32_t)(c) & 0x001F) << 3))
@@ -899,7 +909,7 @@ static int shown_bytes(const char *s, int cols)
 static void txt_box(const theme_box *b, int line, uint32_t argb, const char *s)
 {
     char buf[LINE_BUF];
-    int cols = b->cols < 51 ? b->cols : 51, n = shown_bytes(s, cols), k = n;
+    int cols = b->cols < COLS_MAX ? b->cols : COLS_MAX, n = shown_bytes(s, cols), k = n;
     while (s[k] == NAME_MARK)
         k++;
     if (s[k] && cols > 3)
@@ -1120,11 +1130,6 @@ static void draw_text_layer(void)
     v.flags = PVR_CMD_VERTEX_EOL; v.x = 64 + TXT_W; v.u = 1; pvr_prim(&v, sizeof v);
 }
 
-static uint16_t rgb565(int r, int g, int b)
-{
-    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-}
-
 static void update_lcd_texture(void)
 {
     int x, y;
@@ -1135,15 +1140,15 @@ static void update_lcd_texture(void)
     for (y = 0; y < VMUE_LCD_H; y++)
         for (x = 0; x < VMUE_LCD_W; x++)
         {
-            int on = (g_lcd_bits[y * 6 + (x >> 3)] >> (7 - (x & 7))) & 1;
+            int on = (g_lcd_bits[y * LCD_ROW_BYTES + (x >> 3)] >> (7 - (x & 7))) & 1;
             uint8_t *l = &g_level[y * VMUE_LCD_W + x];
             int t = on ? 255 : 0;
             int lv = (*l * PERSIST + t * (256 - PERSIST)) >> 8;
             if (on && lv < 255 && t - lv < 4) lv = 255;
             *l = (uint8_t)lv;
-            g_lcd_pix[y * 64 + x] = rgb565(off_r + ((on_r - off_r) * lv) / 255,
-                                           off_g + ((on_g - off_g) * lv) / 255,
-                                           off_b + ((on_b - off_b) * lv) / 255);
+            g_lcd_pix[y * LCD_TEX_W + x] = RGB565(off_r + ((on_r - off_r) * lv) / 255,
+                                                  off_g + ((on_g - off_g) * lv) / 255,
+                                                  off_b + ((on_b - off_b) * lv) / 255);
         }
     pvr_txr_load(g_lcd_pix, g_lcd_tex, sizeof g_lcd_pix);
 }
@@ -1154,7 +1159,12 @@ static void update_lcd_texture(void)
  * screen, on the screen's background colour: lit icons in the pixel colour,
  * unlit ones as a faint tint (THEME.INI [icons]: show, size, gap).
  */
-static const char *const g_vmu_icon_art[4][16] = {
+#define STRIP_ICONS     4       /* file, game, clock, flash */
+#define STRIP_ICON_PX   16      /* each icon's art, side by side in one texture */
+#define STRIP_TEX_W     (STRIP_ICONS * STRIP_ICON_PX)
+#define ICON_UNLIT      40      /* unlit icons: 40/255 of the pixel colour */
+
+static const char *const g_vmu_icon_art[STRIP_ICONS][STRIP_ICON_PX] = {
     {   /* file */
         "..##########....", "..#........##...", "..#........#.#..", "..#........####.",
         "..#...........#.", "..#.#######...#.", "..#...........#.", "..#.#######...#.",
@@ -1176,10 +1186,10 @@ static const char *const g_vmu_icon_art[4][16] = {
         "......####......", ".....####.......", "....####........", "...###..........",
         "..##............", ".#..............", "................", "................" },
 };
-static const vmue_u8 g_vmu_icon_bit[4] = { VMUE_ICON_FILE, VMUE_ICON_GAME, VMUE_ICON_CLOCK, VMUE_ICON_FLASH };
+static const vmue_u8 g_vmu_icon_bit[STRIP_ICONS] = { VMUE_ICON_FILE, VMUE_ICON_GAME, VMUE_ICON_CLOCK, VMUE_ICON_FLASH };
 
 static pvr_ptr_t  g_icons_tex;
-static uint16_t   g_icons_pix[64 * 16] __attribute__((aligned(32)));
+static uint16_t   g_icons_pix[STRIP_TEX_W * STRIP_ICON_PX] __attribute__((aligned(32)));
 static int        g_icons_state = -1;      /* last mask uploaded, -1 = none */
 static int        g_strip;                 /* icon strip height (gap + size), 0 = hidden */
 
@@ -1189,7 +1199,7 @@ static uint16_t argb_to_565(uint32_t c, uint32_t d, int mix)   /* mix/255 of d o
     r += (((int)((d >> 16) & 0xFF) - r) * mix) / 255;
     g += (((int)((d >> 8) & 0xFF) - g) * mix) / 255;
     b += (((int)(d & 0xFF) - b) * mix) / 255;
-    return rgb565(r, g, b);
+    return RGB565(r, g, b);
 }
 
 static void update_icons_texture(void)
@@ -1197,17 +1207,17 @@ static void update_icons_texture(void)
     int state = vmue_get_icons(&g_vmu), i, x, y;
     uint16_t bg = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, 0);
     uint16_t on = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, 255);
-    uint16_t off = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, 40);
+    uint16_t off = argb_to_565(g_theme.lcd_off, g_theme.lcd_on, ICON_UNLIT);
 
     if (!g_strip || state == g_icons_state)
         return;
     g_icons_state = state;
     if (!g_icons_tex)
         g_icons_tex = pvr_mem_malloc(sizeof g_icons_pix);
-    for (i = 0; i < 4; i++)
-        for (y = 0; y < 16; y++)
-            for (x = 0; x < 16; x++)
-                g_icons_pix[y * 64 + i * 16 + x] = g_vmu_icon_art[i][y][x] == '#'
+    for (i = 0; i < STRIP_ICONS; i++)
+        for (y = 0; y < STRIP_ICON_PX; y++)
+            for (x = 0; x < STRIP_ICON_PX; x++)
+                g_icons_pix[y * STRIP_TEX_W + i * STRIP_ICON_PX + x] = g_vmu_icon_art[i][y][x] == '#'
                     ? ((state & g_vmu_icon_bit[i]) ? on : off) : bg;
     pvr_txr_load(g_icons_pix, g_icons_tex, sizeof g_icons_pix);
 }
@@ -1222,22 +1232,22 @@ static void draw_icons_strip(void)
     if (!g_strip || !g_icons_tex)
         return;
     quad(0, 0, 0, PVR_LIST_OP_POLY, LCD_X, y0, LCD_X + w, y0 + g_strip, 0, 0, g_theme.lcd_off, 3.0f);
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < STRIP_ICONS; i++)
     {
-        float cx = LCD_X + w * (2 * i + 1) / 8.0f, iy = y0 + g_strip - sz;
+        float cx = LCD_X + w * (2 * i + 1) / (2.0f * STRIP_ICONS), iy = y0 + g_strip - sz;
         pvr_poly_cxt_t cxt;
         pvr_poly_hdr_t hdr;
         pvr_vertex_t v;
         pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
-                         64, 16, g_icons_tex, PVR_FILTER_NEAREST);
+                         STRIP_TEX_W, STRIP_ICON_PX, g_icons_tex, PVR_FILTER_NEAREST);
         cxt.txr.env = PVR_TXRENV_REPLACE;
         pvr_poly_compile(&hdr, &cxt);
         pvr_prim(&hdr, sizeof hdr);
         v.argb = ARGB_WHITE; v.oargb = 0; v.z = 3.5f;
-        v.flags = PVR_CMD_VERTEX;     v.x = cx - sz / 2; v.y = iy;      v.u = i / 4.0f;       v.v = 0; pvr_prim(&v, sizeof v);
-        v.x = cx + sz / 2; v.u = (i + 1) / 4.0f;                                                   pvr_prim(&v, sizeof v);
-        v.x = cx - sz / 2; v.y = iy + sz; v.u = i / 4.0f; v.v = 1;                                 pvr_prim(&v, sizeof v);
-        v.flags = PVR_CMD_VERTEX_EOL; v.x = cx + sz / 2; v.u = (i + 1) / 4.0f;                     pvr_prim(&v, sizeof v);
+        v.flags = PVR_CMD_VERTEX;     v.x = cx - sz / 2; v.y = iy;      v.u = i / (float)STRIP_ICONS;       v.v = 0; pvr_prim(&v, sizeof v);
+        v.x = cx + sz / 2; v.u = (i + 1) / (float)STRIP_ICONS;                                                   pvr_prim(&v, sizeof v);
+        v.x = cx - sz / 2; v.y = iy + sz; v.u = i / (float)STRIP_ICONS; v.v = 1;                                 pvr_prim(&v, sizeof v);
+        v.flags = PVR_CMD_VERTEX_EOL; v.x = cx + sz / 2; v.u = (i + 1) / (float)STRIP_ICONS;                     pvr_prim(&v, sizeof v);
     }
 }
 
@@ -1281,7 +1291,7 @@ static void send_to_vmus(const uint8_t bits[VMUE_LCD_BYTES], int force)
 static void mirror_to_real_vmu(void)
 {
     uint64_t now = timer_ms_gettime64();
-    if (now - g_last_vmu_send < 50)
+    if (now - g_last_vmu_send < VMU_SEND_MS)
         return;
     g_last_vmu_send = now;
     send_to_vmus(g_lcd_bits, 0);
@@ -1295,7 +1305,7 @@ static void icon_to_real_vmus(int force)
     static const uint8_t blank[VMUE_LCD_BYTES];
     const uint8_t *icon = theme_vmu_icon();
     uint64_t now = timer_ms_gettime64();
-    if (!force && now - g_last_vmu_send < 50)
+    if (!force && now - g_last_vmu_send < VMU_SEND_MS)
         return;
     g_last_vmu_send = now;
     send_to_vmus(icon ? icon : blank, force);
@@ -1591,7 +1601,7 @@ static void progress_step(void)
         return;
     g_prog_done++;
     now = timer_ms_gettime64();
-    if (now - g_prog_last < 33)            /* about 30 updates per second at most */
+    if (now - g_prog_last < PROG_UPDATE_MS)
         return;
     g_prog_last = now;
     snprintf(g_copy.line[2], sizeof g_copy.line[2], "%s... %d%%",
@@ -1760,9 +1770,9 @@ static void render_frame(void)
              LCD_X + VMUE_LCD_W * LCD_SCALE + g_bezel, LCD_Y + VMUE_LCD_H * LCD_SCALE + g_strip + g_bezel,
              0, 0, g_bezel_argb, 2.0f);
         draw_icons_strip();
-        quad(g_lcd_tex, 64, 32, PVR_LIST_OP_POLY, LCD_X, LCD_Y,
+        quad(g_lcd_tex, LCD_TEX_W, LCD_TEX_H, PVR_LIST_OP_POLY, LCD_X, LCD_Y,
              LCD_X + VMUE_LCD_W * LCD_SCALE, LCD_Y + VMUE_LCD_H * LCD_SCALE,
-             48.0f / 64.0f, 1.0f, ARGB_WHITE, 3.0f);
+             (float)VMUE_LCD_W / LCD_TEX_W, 1.0f, ARGB_WHITE, 3.0f);
     }
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
@@ -1978,7 +1988,7 @@ static void panel_browser(void)
         if (cur && (int)strlen(line) > l->cols)       /* scrolls, see scroll_step() */
         {
             char win[LINE_BUF];
-            snprintf(win, sizeof win, "%.*s", l->cols < 51 ? l->cols : 51, line + g_scroll_off);
+            snprintf(win, sizeof win, "%.*s", l->cols < COLS_MAX ? l->cols : COLS_MAX, line + g_scroll_off);
             txt_box(l, i, g_theme.highlight, win);
         }
         else
@@ -2085,6 +2095,7 @@ enum { MENU_RESUME, MENU_RETURN, MENU_SOUND, MENU_FILTER, MENU_VMU, MENU_BIOS, M
  * are written between two frames (render_frame(): tv_filter_poll()), never
  * while the PowerVR draws: written at once from the menu, it froze a console.
  */
+#define TV_FILTERS 3
 static int g_tv_filter = 0;                 /* 0 Sharp (the default: crisper text), 1 Medium, 2 Soft */
 static int g_tv_filter_set = 2;             /* what the PowerVR has: KOS starts with Soft */
 static const char *const g_tv_filter_names[3] = { "Sharp", "Medium", "Soft" };
@@ -2120,28 +2131,41 @@ static void tv_filter_poll(void)
  * The BIOS is kept by version ("v1.005 (1999/10/26)"), not by file name, so
  * it is found again on any disc or card; standalone mode leaves it alone.
  */
-#define SET_LEN 49
+#define SET_MAGIC        "PDCC"
+#define SET_MAGIC_LEN    4
+#define SET_VERSION      4       /* offsets: */
+#define SET_SOUND        5
+#define SET_TV_FILTER    6
+#define SET_CARD         7
+#define SET_BIOS         8
+#define SET_BIOS_VER     9
+#define SET_BIOS_VER_LEN 40
+#define SET_LEN          (SET_BIOS_VER + SET_BIOS_VER_LEN)
+#define SET_FORMAT       1       /* SET_VERSION */
+#define SET_BIOS_DEFAULT 0       /* SET_BIOS */
+#define SET_BIOS_HLE     1
+#define SET_BIOS_DUMP    2
 static uint8_t g_set_saved[SET_LEN];        /* what the VMU has (or the defaults) */
 static int     g_set_port = -1, g_set_unit; /* the VMU it was loaded from / saved to */
 
 static void settings_build(uint8_t b[SET_LEN])
 {
     memset(b, 0, SET_LEN);
-    memcpy(b, "PDCC", 4);
-    b[4] = 1;
-    b[5] = (uint8_t)!g_muted;
-    b[6] = (uint8_t)g_tv_filter;
-    b[7] = (uint8_t)save_get_card();
+    memcpy(b, SET_MAGIC, SET_MAGIC_LEN);
+    b[SET_VERSION] = SET_FORMAT;
+    b[SET_SOUND] = (uint8_t)!g_muted;
+    b[SET_TV_FILTER] = (uint8_t)g_tv_filter;
+    b[SET_CARD] = (uint8_t)save_get_card();
     if (g_standalone)
-        memcpy(b + 8, g_set_saved + 8, SET_LEN - 8);    /* its BIOS choice stays as it was */
+        memcpy(b + SET_BIOS, g_set_saved + SET_BIOS, SET_LEN - SET_BIOS);    /* its BIOS choice stays as it was */
     else if (g_bios_sel == g_bios_auto)
-        b[8] = 0;                                        /* the default (HLE, or the embedded dump) */
+        b[SET_BIOS] = SET_BIOS_DEFAULT;                  /* HLE, or the embedded dump */
     else if (g_bios_sel == 0)
-        b[8] = 1;                                        /* built-in, over an embedded dump */
+        b[SET_BIOS] = SET_BIOS_HLE;                      /* built-in, over an embedded dump */
     else
     {
-        b[8] = 2;
-        snprintf((char *)b + 9, SET_LEN - 9, "%s", g_bioses[g_bios_sel - 1].ver);
+        b[SET_BIOS] = SET_BIOS_DUMP;
+        snprintf((char *)b + SET_BIOS_VER, SET_BIOS_VER_LEN, "%s", g_bioses[g_bios_sel - 1].ver);
     }
 }
 
@@ -2149,19 +2173,19 @@ static void settings_build(uint8_t b[SET_LEN])
 static int settings_apply(const uint8_t *b, int n)
 {
     int k;
-    if (n < 9 || memcmp(b, "PDCC", 4) || b[4] != 1)
+    if (n < SET_BIOS_VER || memcmp(b, SET_MAGIC, SET_MAGIC_LEN) || b[SET_VERSION] != SET_FORMAT)
         return 0;
-    g_muted = !b[5];
-    if (b[6] <= 2)
-        g_tv_filter = b[6];
-    save_set_card(b[7]);
-    if (g_standalone || b[8] == 0)
+    g_muted = !b[SET_SOUND];
+    if (b[SET_TV_FILTER] < TV_FILTERS)
+        g_tv_filter = b[SET_TV_FILTER];
+    save_set_card(b[SET_CARD]);
+    if (g_standalone || b[SET_BIOS] == SET_BIOS_DEFAULT)
         return 1;
-    if (b[8] == 1)
+    if (b[SET_BIOS] == SET_BIOS_HLE)
         g_bios_sel = 0;
     else
         for (k = 0; k < g_nbios; k++)       /* that dump, if it is still there */
-            if (n >= SET_LEN && g_bioses[k].ver[0] && !strncmp(g_bioses[k].ver, (const char *)b + 9, 40))
+            if (n >= SET_LEN && g_bioses[k].ver[0] && !strncmp(g_bioses[k].ver, (const char *)b + SET_BIOS_VER, SET_BIOS_VER_LEN))
                 g_bios_sel = k + 1;
     return 1;
 }
@@ -2450,7 +2474,7 @@ static void build_credits(int cols)
     int i;
 
     if (cols < 8) cols = 8;
-    if (cols > 51) cols = 51;
+    if (cols > COLS_MAX) cols = COLS_MAX;
     if (g_credits_cols == cols)
         return;
     g_credits_cols = cols;
@@ -2634,7 +2658,7 @@ static void menu_input(uint32_t down)
     if (items[g_menu_sel] == MENU_FILTER && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
     {
         /* Sharp, Medium, Soft, both ways; seen at once */
-        g_tv_filter = (g_tv_filter + ((down & CONT_DPAD_LEFT) ? 2 : 1)) % 3;
+        g_tv_filter = (g_tv_filter + ((down & CONT_DPAD_LEFT) ? TV_FILTERS - 1 : 1)) % TV_FILTERS;
         return;                             /* applied by the next frame */
     }
     if (items[g_menu_sel] == MENU_VMU && (down & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT | CONT_A)))
@@ -2786,7 +2810,7 @@ static void panel_menu(void)
         if (i == g_menu_sel && (int)strlen(menu_label(items[i])) > l->cols)   /* scrolls */
         {
             char win[LINE_BUF];
-            snprintf(win, sizeof win, "%.*s", l->cols < 51 ? l->cols : 51, menu_label(items[i]) + g_scroll_off);
+            snprintf(win, sizeof win, "%.*s", l->cols < COLS_MAX ? l->cols : COLS_MAX, menu_label(items[i]) + g_scroll_off);
             txt_box(l, i, g_theme.highlight, win);
         }
         else
@@ -2919,8 +2943,27 @@ static void redraw(void)
     else                  draw_browser_text();
 }
 
+/* The Dreamcast's clock for the emulated VMU (year, month, day, hour, minute,
+   second): 2000-01-01 00:00 if it was never set */
+static void dc_clock(int t[6])
+{
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    if (tm && tm->tm_year + 1900 >= 2000)
+    {
+        t[0] = tm->tm_year + 1900; t[1] = tm->tm_mon + 1; t[2] = tm->tm_mday;
+        t[3] = tm->tm_hour; t[4] = tm->tm_min; t[5] = tm->tm_sec;
+    }
+    else
+    {
+        t[0] = 2000; t[1] = 1; t[2] = 1;
+        t[3] = t[4] = t[5] = 0;
+    }
+}
+
 static int start_program(void)
 {
+    int t[6];
     long n;
     g_bios_mode = 0;
     free(g_vms_data);
@@ -2937,7 +2980,8 @@ static int start_program(void)
         printf("cannot start %s\n", g_cur.path);
         return -1;
     }
-    vmue_set_date(&g_vmu, 2026, 11, 15, 12, 0, 0);
+    dc_clock(t);
+    vmue_set_date(&g_vmu, t[0], t[1], t[2], t[3], t[4], t[5]);
     save_start(&g_vmu, g_vms_data, (uint32_t)n, g_cur.desc);   /* applies its save, if a VMU has one */
     memset(g_level, 0, sizeof g_level);
     memset(g_sent_ok, 0, sizeof g_sent_ok);
@@ -2962,8 +3006,7 @@ static const vms_file *bios_image_target(void)
 
 static int start_bios(void)
 {
-    time_t now = time(NULL);
-    struct tm *tm = localtime(&now);
+    int t[6];
     const char *name;
     int image = 0;
     if (g_bios_sel < 1 || g_bios_sel > g_nbios)
@@ -2986,11 +3029,8 @@ static int start_bios(void)
     if (!image)
     {
         g_bios_image[0] = 0;
-        if (tm && tm->tm_year + 1900 >= 2000)
-            vmue_format_flash(&g_vmu, tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
-                              tm->tm_hour, tm->tm_min, tm->tm_sec);
-        else
-            vmue_format_flash(&g_vmu, 2000, 1, 1, 0, 0, 0);
+        dc_clock(t);
+        vmue_format_flash(&g_vmu, t[0], t[1], t[2], t[3], t[4], t[5]);
     }
     if (vmue_boot_bios(&g_vmu) != 0)
         return -1;
@@ -3157,7 +3197,7 @@ static void leave(void)
     if (g_playing)
         save_stop(&g_vmu);
     settings_store();                       /* changed in the menu just before Exit */
-    for (t0 = timer_ms_gettime64(); g_vbeep_port >= 0 && timer_ms_gettime64() - t0 < 500; )
+    for (t0 = timer_ms_gettime64(); g_vbeep_port >= 0 && timer_ms_gettime64() - t0 < BEEP_WAIT_MS; )
     {
         vmu_beep_poll();                    /* let that beep finish */
         thd_sleep(10);
@@ -3208,10 +3248,10 @@ static uint32_t read_pads(void)
         if (!st)
             continue;
         btn |= st->buttons;
-        if (st->joyx < -64) btn |= CONT_DPAD_LEFT;
-        if (st->joyx > 64)  btn |= CONT_DPAD_RIGHT;
-        if (st->joyy < -64) btn |= CONT_DPAD_UP;
-        if (st->joyy > 64)  btn |= CONT_DPAD_DOWN;
+        if (st->joyx < -STICK_DEADZONE) btn |= CONT_DPAD_LEFT;
+        if (st->joyx > STICK_DEADZONE) btn |= CONT_DPAD_RIGHT;
+        if (st->joyy < -STICK_DEADZONE) btn |= CONT_DPAD_UP;
+        if (st->joyy > STICK_DEADZONE) btn |= CONT_DPAD_DOWN;
     }
     return btn;
 }
@@ -3346,7 +3386,7 @@ int main(int argc, char **argv)
     fix_sound_driver();
     snd_stream_init();
 
-    g_lcd_tex = pvr_mem_malloc(64 * 32 * 2);
+    g_lcd_tex = pvr_mem_malloc(sizeof g_lcd_pix);
     g_txt_tex = pvr_mem_malloc(TXT_W * TXT_H * 2);
     g_txt_pix = (uint16_t *)memalign(32, TXT_W * TXT_H * 2);
     theme_load();
@@ -3500,9 +3540,9 @@ int main(int argc, char **argv)
         else
         {
             uint64_t dt = now - last_us, q;
-            if (dt > 100000) dt = 100000;          /* after a stall, don't race to catch up */
-            q = dt * 32768 + rem;
-            rem = q % 1000000;
+            if (dt > STALL_MAX_US) dt = STALL_MAX_US;
+            q = dt * VMUE_QUARTZ_HZ + rem;     /* quartz ticks, in millionths */
+            rem = q % US_PER_S;
 #ifdef AUTOPLAY
             /* make AUTOPLAY=1 (test): test/vmubatch.c's input, A every 3 s and a
                D-pad direction in between, from 2 s after the program started */
@@ -3523,7 +3563,7 @@ int main(int argc, char **argv)
                 g_mode_snap_us = now;
             }
             vmue_set_buttons(&g_vmu, map_buttons(btn));
-            vmue_run(&g_vmu, (vmue_u32)(q / 1000000));
+            vmue_run(&g_vmu, (vmue_u32)(q / US_PER_S));
             save_poll(&g_vmu, g_copy_screen);   /* 2 s after the game's last flash write */
 
             if (down & CONT_START)
@@ -3569,12 +3609,12 @@ int main(int argc, char **argv)
                 int items[MENU_MAX], n = menu_items(items);
                 if (g_menu_sel < n)
                     scrolled = scroll_step((int)strlen(menu_label(items[g_menu_sel])),
-                                           g_theme.list.cols < 51 ? g_theme.list.cols : 51);
+                                           g_theme.list.cols < COLS_MAX ? g_theme.list.cols : COLS_MAX);
             }
             else if (g_panels && !g_playing && !g_menu && !g_copy_screen && g_nent > 0)
                 scrolled = scroll_step((int)strlen(g_ent[g_sel].name)
                                        + (g_ent[g_sel].dir && strcmp(g_ent[g_sel].name, "..") && g_cwd[0]),
-                                       g_theme.list.cols < 51 ? g_theme.list.cols : 51);
+                                       g_theme.list.cols < COLS_MAX ? g_theme.list.cols : COLS_MAX);
             if (scrolled)
                 was_playing = -1;                   /* force a redraw */
         }
