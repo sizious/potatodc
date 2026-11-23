@@ -312,9 +312,17 @@ static void read_description(vms_file *vf)
 
 static void make_file(vms_file *vf, const char *dir, const char *name)
 {
+    size_t ld = strlen(dir), ln = strlen(name);
     memset(vf, 0, sizeof *vf);
     snprintf(vf->name, sizeof vf->name, "%s", name);
-    snprintf(vf->path, sizeof vf->path, "%s/%s", dir, name);
+    if (ld + 1 + ln < sizeof vf->path)      /* a cut path would name another file */
+    {
+        memcpy(vf->path, dir, ld);
+        vf->path[ld] = '/';
+        memcpy(vf->path + ld + 1, name, ln + 1);
+    }
+    else
+        printf("file: path too long: %s/%s\n", dir, name);   /* path stays "": it fails to open */
     read_description(vf);
 }
 
@@ -568,7 +576,7 @@ static void go_up(void)
     }
     else
     {
-        snprintf(was, sizeof was, "%s", g_cwd);  /* "/cd" -> device list */
+        snprintf(was, sizeof was, "%.63s", g_cwd);  /* "/cd" -> device list */
         g_cwd[0] = 0;
     }
     read_dir();
@@ -2300,7 +2308,7 @@ static void menu_hint(int item, char *buf, size_t size)
         break;
     case MENU_RUNBIOS:
         if (bios_image_target())
-            snprintf(buf, size, "Start the Sega BIOS with \001%s\001 as the VMU: its files and game, from MODE.%s",
+            snprintf(buf, size, "Start the Sega BIOS with \001%.63s\001 as the VMU: its files and game, from MODE.%s",
                      bios_image_target()->name, g_playing ? " Stops the program." : " Nothing is saved.");
         else
             snprintf(buf, size, "Start the Sega BIOS on an empty VMU, as a real one: set the date, then MODE for its menus.%s",
@@ -2348,7 +2356,7 @@ static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
 {
     int n = 0, k;
     if (g_standalone)
-        snprintf(s[n++], LINE_BUF, "File: \001%s\001", g_cur.name);
+        snprintf(s[n++], LINE_BUF, "File: \001%.55s\001", g_cur.name);   /* fits LINE_BUF */
     for (k = 0; k < g_nbios; k++)
         if (!strncmp(g_bioses[k].from, "/rd/", 4))
         {
@@ -2935,7 +2943,7 @@ static int start_bios(void)
     memset(&g_cur, 0, sizeof g_cur);
     name = strrchr(g_bios_image, '/');
     if (image)
-        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %s", name ? name + 1 : g_bios_image);
+        snprintf(g_cur.desc, sizeof g_cur.desc, "VMU BIOS: %.53s", name ? name + 1 : g_bios_image);   /* fits desc */
     else
         snprintf(g_cur.desc, sizeof g_cur.desc, "Sega VMU BIOS %s",
                  g_bioses[g_bios_run - 1].ver[0] ? g_bioses[g_bios_run - 1].ver : bios_file(g_bios_run - 1));
