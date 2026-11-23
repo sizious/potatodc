@@ -1,0 +1,84 @@
+# Building and Packaging PotatoDC
+
+This guide covers building PotatoDC, configuring build options, setting up disc images, and producing standalone or compilation test discs. For general documentation, see [README.md](../README.md); for internal architecture notes, see [TECHNICAL.md](TECHNICAL.md).
+
+## Build Prerequisites
+
+Building requires [KallistiOS](https://github.com/KallistiOS/KallistiOS) (KOS) along with port libraries for `libpng` and `zlib` (used for PNG theme texture decoding at runtime). On Windows, [DreamSDK](https://dreamsdk.org/) provides a complete preconfigured environment.
+
+## Make Targets
+
+Execute build commands from a KallistiOS shell at the repository root:
+
+```sh
+make                                        # Builds normal browser binary: build/potatodc.elf
+make cdi                                    # Builds disc image build/potatodc.cdi (bundles cd_root/ if present)
+make cdi CD_DIR=path/to/vms                 # Builds disc image bundling a custom folder of VMS/DCI files
+make VMS=cd_root/roms/PNA.VMS cdi           # Standalone mode: disc boots directly into the specified game
+make VMS=... GINBOOT=.../1ST_READ.BIN bin   # Builds build/POTATODC.BIN for Ginsu compilation discs
+make test                                   # Compiles and runs host PC test tools (build/test/)
+make clean                                  # Cleans build artifacts in build/
+```
+
+Always run `make clean` after changing `VMS`, `GINBOOT`, `BIOS`, or automated test preprocessor defines.
+
+## Disc Root Directory: `cd_root/`
+
+When running `make cdi`, the directory `cd_root/` at the repository root is copied to the root of the disc (`/cd`) via `CD_DIR ?= $(wildcard cd_root)`, passed to `mkdcdisc` with `-D`. This directory is excluded by `.gitignore` so you can populate it freely with your own files:
+
+```
+cd_root/
+  roms/            VMU programs (.VMS with .VMI, .DCI, .VMU images); /cd opens
+                   directly into this folder
+  bios/            Official VMU BIOS dumps (*.bin), if available; each dump
+                   appears in the START menu's BIOS selection
+  THEME/           Optional theme for testing without rebuilding (see themes/README.md)
+```
+
+- Any additional files and folders can be placed here; all contents appear in the file browser under `/cd`.
+- Use `CD_DIR=folder` to bundle an alternate folder instead.
+- Use `CD_DIR=` (empty) to build a disc without bundled content.
+
+## Makefile Configuration Flags
+
+| Flag | Default | Description |
+|---|---|---|
+| `THEME=dir` | `themes/default` | Selects theme to embed into romdisk (`THEME=` disables theme for plain UI) |
+| `MAIN=file` | (theme default) | Overrides background image (`.png` or `.PVR`) |
+| `FONT=file` | (theme default) | Overrides bitmap font atlas (`.png` or `.PVR`) |
+| `BIOS=dump.bin` | (none) | Embeds a 64 KB official VMU BIOS dump into romdisk as `VMU_BIOS.BIN` |
+| `VERSION=x.xxx` | `1.000` | Overrides version string displayed on splash, About screen, and disc `IP.BIN` |
+| `IDE=1` | (disabled) | Enables G1 ATA / IDE hard drive probe (`/ide`); disabled by default to avoid Demul hangs |
+| `EXTRA_CFLAGS=...` | (empty) | Appends additional compiler flags |
+
+## Automated Testing Flags
+
+These compile-time macros automate interface interactions for batch testing and CI:
+
+| Macro | Description |
+|---|---|
+| `AUTOOPEN=1` | Normal mode: automatically navigates into `/cd` and launches the first game |
+| `AUTOPLAY=1` | Simulates gamepad input (button A and D-pad) matching `test/vmubatch.c` |
+| `AUTOMENU=1` | Opens START menu, navigates to the VMU selector, and presses A |
+| `AUTOCOPY=1` | Standalone mode: triggers trigger R then button A after 3 seconds |
+| `AUTOCOPY=2` | Standalone mode: triggers trigger R only (no flash write) |
+| `AUTOEXIT=<sec>` | Automatically terminates execution after the specified duration in seconds |
+
+Example test build:
+```sh
+make cdi AUTOOPEN=1 AUTOEXIT=30
+```
+
+## Standalone Test Disc Creation: `tools/make_test_disc.sh`
+
+The script `tools/make_test_disc.sh` creates `build/testdisc/potatodc-ginsu.cdi`, a minimal Ginsu compilation disc image containing GinBoot and a `GINSU.INI` whose primary entry launches PotatoDC in standalone mode, with GinBoot embedded as the exit target:
+
+```sh
+# Builds test disc running PNA.VMS with automatic exit after 20 seconds:
+MAKEOPTS="AUTOEXIT=20" tools/make_test_disc.sh cd_root/roms/PNA.VMS
+
+# External mode (program adjacent to binary, discovered via Ginsu context):
+EXTERNAL=1 tools/make_test_disc.sh cd_root/roms/PNA.VMS
+```
+
+Custom paths can be supplied via environment variables `MENU_DISC` and `GINBOOT_BIN`.
