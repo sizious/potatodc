@@ -9,7 +9,7 @@ For the core emulator engine, see [EMULATION.md](EMULATION.md); for save managem
 PotatoDC operates in one of two modes, determined at boot time:
 
 1. **Normal Browser Mode**: Activated when no game is embedded in the romdisk. Displays the interactive file browser, storage navigation, visual theme, and START menu.
-2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`) or when launched by a Ginsu compilation menu with a matching ROM adjacent to the executable. Boots directly into the program without displaying the browser.
+2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`) or when launched by a Ginsu compilation menu with a matching ROM adjacent to the executable. Boots directly into the program without displaying the browser, after the splash screen; a build with a GinBoot exit (`make GINBOOT=`, for a compilation disc) skips the splash.
 
 ### Standalone Execution from Disc (Ginsu Launch Context)
 

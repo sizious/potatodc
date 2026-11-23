@@ -3298,9 +3298,14 @@ int main(int argc, char **argv)
     if (g_standalone)
     {
         load_bios(0);                       /* romdisk only: never touch the disc */
-        settings_load();                    /* POTATODC.SYS on a VMU */
+#ifdef HAVE_GINBOOT
+        theme_free_splash();                /* a compilation disc's program: no splash, the
+                                               menu disc has its own, shown on the way back */
+#else
+        run_splash();                       /* a single-program disc: PotatoDC's splash first */
+#endif
+        settings_load();                    /* POTATODC.SYS on a VMU: after the splash, so its notice shows */
         printf("standalone: %s, exit to %s\n", g_cur.path, exit_target_name());
-        theme_free_splash();                /* no splash screen in standalone mode */
         if (start_program() != 0)
             leave();
     }
