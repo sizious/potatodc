@@ -198,7 +198,7 @@ int main(int argc, char **argv)
 
     {
         /* VMU_BIOS=path/to/dump.bin: run the program with an official BIOS */
-        static vmue_u8 bios[0x10000];
+        static vmue_u8 bios[VMUE_ROM_SIZE];
         const char *bp = getenv("VMU_BIOS");
         FILE *bf = bp ? fopen(bp, "rb") : NULL;
         int ok = bf && fread(bios, 1, sizeof bios, bf) == sizeof bios;

@@ -132,6 +132,15 @@ typedef long           vmue_s32;
 #define VMUE_BIOS_SLEEP_EX    0x140   /* LCD off until SLEEP */
 #define VMUE_BIOS_EXIT_EX     0x1F0   /* leave the program (MODE) */
 
+/* The flash services' parameters, in the caller's RAM bank, and their result in ACC */
+#define VMUE_FM_BANK          0x7D    /* flash bank (0 or 1) */
+#define VMUE_FM_HI            0x7E    /* address, high byte */
+#define VMUE_FM_LO            0x7F    /* address, low byte */
+#define VMUE_FM_BUF           0x80    /* RAM $80-$FF: the data, one page */
+#define VMUE_FM_PAGE          0x80
+#define VMUE_FM_OK            0x00
+#define VMUE_FM_ERROR         0xFF    /* FM_WRT_EX: outside the game's space */
+
 typedef struct vmue_state
 {
     /* --- memory --- */
@@ -333,6 +342,12 @@ void    vmue_hle_clock_tick(vmue_state *vmu);
 #define SFR_BTCR   0x7F
 
 /* SFR bits (Sanyo LC86K87 names where the manual has one) */
+#define PSW_CY           0x80
+#define PSW_AC           0x40
+#define PSW_IRBK         0x18   /* the indirect registers' bank */
+#define PSW_OV           0x04
+#define PSW_RAMBK0       0x02
+
 #define PCON_HALT        0x01
 
 #define IE_IE7           0x80   /* master enable */
@@ -406,10 +421,15 @@ void    vmue_hle_clock_tick(vmue_state *vmu);
 #define VCCR_LCD_ON      0x80
 
 /* XRAM: 16-byte lines of which the first 12 are shown; bank 2 holds the
-   icons, one per byte at 1..4 (VMUE_ICON_*) */
+   icons, one per byte (VMUE_ICON_*), in its first 6 bytes */
 #define XRAM_LINE        0x10
 #define XRAM_LINE_USED   0x0C
 #define XBNK_ICONS       2
+#define XICON_FILE       1
+#define XICON_GAME       2
+#define XICON_CLOCK      3
+#define XICON_FLASH      4
+#define XICON_BYTES      6
 
 /* Interrupt vectors (code addresses) */
 #define VEC_INT0         0x03

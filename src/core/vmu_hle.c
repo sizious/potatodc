@@ -22,17 +22,9 @@
  */
 #include "vmu.h"
 
-#define FM_BANK  0x7D
-#define FM_HI    0x7E
-#define FM_LO    0x7F
-
-/* (the BIOS variables in RAM bank 0, V_*, are in vmu.h) */
-
-/* The flash services' buffer: RAM $80-$FF, one 128-byte page; the BIOS
-   leaves its pointer in $00 */
-#define FM_BUF   0x80
-#define FM_PAGE  0x80
-#define FM_PTR   0x00
+/* (the flash services' parameters and buffer, VMUE_FM_*, and the BIOS
+   variables in RAM bank 0, V_*, are in vmu.h) */
+#define FM_PTR   0x00   /* where the BIOS leaves its buffer pointer */
 
 /* Rough cycle costs, so the program does not see the calls as instant. */
 #define CYC_WRITE   2000
@@ -69,7 +61,7 @@ static vmue_u32 flash_addr(vmue_u8 bank, vmue_u8 hi, vmue_u8 lo)
 static void flash_icon_off(vmue_state *vmu)
 {
     vmu->sfr[SFR_XBNK] = XBNK_ICONS;
-    vmu->xram[XBNK_ICONS][4] = 0x00;
+    vmu->xram[XBNK_ICONS][XICON_FLASH] = 0x00;
 }
 
 /*
@@ -80,8 +72,8 @@ static void flash_icon_off(vmue_state *vmu)
  */
 static void fm_write(vmue_state *vmu)
 {
-    vmue_u8 bank = vmue_mem_read(vmu, FM_BANK);
-    vmue_u8 hi = vmue_mem_read(vmu, FM_HI);
+    vmue_u8 bank = vmue_mem_read(vmu, VMUE_FM_BANK);
+    vmue_u8 hi = vmue_mem_read(vmu, VMUE_FM_HI);
     vmue_u8 lo, last = 0;
     vmue_u8 glb = vmu->ram[0][V_GAME_LAST_BLK];
     int i;
@@ -89,33 +81,33 @@ static void fm_write(vmue_state *vmu)
     if (bank != 0 || glb == 0 || glb >= VMUE_GAME_BLOCKS || hi > (vmue_u8)(2 * glb + 1))
     {
         flash_icon_off(vmu);
-        vmu->sfr[SFR_ACC] = 0xFF;
+        vmu->sfr[SFR_ACC] = VMUE_FM_ERROR;
         return;
     }
-    lo = (vmue_u8)(vmue_mem_read(vmu, FM_LO) & ~(FM_PAGE - 1));   /* the page's start */
-    vmue_mem_write(vmu, FM_LO, lo);
-    for (i = 0; i < FM_PAGE; i++)
+    lo = (vmue_u8)(vmue_mem_read(vmu, VMUE_FM_LO) & ~(VMUE_FM_PAGE - 1));   /* the page's start */
+    vmue_mem_write(vmu, VMUE_FM_LO, lo);
+    for (i = 0; i < VMUE_FM_PAGE; i++)
     {
-        last = vmue_mem_read(vmu, (vmue_u16)(FM_BUF + i));
+        last = vmue_mem_read(vmu, (vmue_u16)(VMUE_FM_BUF + i));
         vmu->flash[flash_addr(0, hi, (vmue_u8)(lo + i))] = last;
         vmu->flash_writes++;
     }
     /* registers as FlashProgramPage leaves them */
     vmu->sfr[SFR_FPR] = 0x00;
     vmu->sfr[SFR_TRH] = hi;
-    vmu->sfr[SFR_TRL] = (vmue_u8)(lo | (FM_PAGE - 1));   /* the page's last byte */
+    vmu->sfr[SFR_TRL] = (vmue_u8)(lo | (VMUE_FM_PAGE - 1));   /* the page's last byte */
     vmu->sfr[SFR_B] = last;
     vmue_mem_write(vmu, FM_PTR, 0x00);
     flash_icon_off(vmu);
-    vmu->sfr[SFR_ACC] = 0x00;
+    vmu->sfr[SFR_ACC] = VMUE_FM_OK;
 }
 
 static void fm_read(vmue_state *vmu)
 {
-    vmue_u8 bank = vmue_mem_read(vmu, FM_BANK);
-    vmue_u8 hi = vmue_mem_read(vmu, FM_HI);
-    vmue_u8 lo = vmue_mem_read(vmu, FM_LO);
-    vmue_u8 dst = FM_BUF;
+    vmue_u8 bank = vmue_mem_read(vmu, VMUE_FM_BANK);
+    vmue_u8 hi = vmue_mem_read(vmu, VMUE_FM_HI);
+    vmue_u8 lo = vmue_mem_read(vmu, VMUE_FM_LO);
+    vmue_u8 dst = VMUE_FM_BUF;
 
     vmu->sfr[SFR_FPR] = bank;                       /* st fpr: the whole byte */
     vmu->sfr[SFR_TRH] = hi;
@@ -130,15 +122,15 @@ static void fm_read(vmue_state *vmu)
     } while (dst != 0);
     vmu->sfr[SFR_TRL] = lo;                         /* start + $80 */
     vmue_mem_write(vmu, FM_PTR, 0x00);              /* the BIOS uses $00 as its pointer */
-    vmu->sfr[SFR_ACC] = 0x00;
+    vmu->sfr[SFR_ACC] = VMUE_FM_OK;
 }
 
 static void fm_verify(vmue_state *vmu)
 {
-    vmue_u8 bank = vmue_mem_read(vmu, FM_BANK);
-    vmue_u8 hi = vmue_mem_read(vmu, FM_HI);
-    vmue_u8 lo = vmue_mem_read(vmu, FM_LO);
-    vmue_u8 ptr = FM_BUF;
+    vmue_u8 bank = vmue_mem_read(vmu, VMUE_FM_BANK);
+    vmue_u8 hi = vmue_mem_read(vmu, VMUE_FM_HI);
+    vmue_u8 lo = vmue_mem_read(vmu, VMUE_FM_LO);
+    vmue_u8 ptr = VMUE_FM_BUF;
     vmue_u8 diff;
 
     vmu->sfr[SFR_FPR] = bank;                       /* st fpr: the whole byte */
@@ -149,8 +141,8 @@ static void fm_verify(vmue_state *vmu)
         if (diff)
             break;
         lo++;
-        if ((lo & (FM_PAGE - 1)) == 0)
-            lo ^= FM_PAGE;                          /* stay inside the 128-byte page */
+        if ((lo & (VMUE_FM_PAGE - 1)) == 0)
+            lo ^= VMUE_FM_PAGE;                          /* stay inside the 128-byte page */
         ptr++;
         diff = ptr;                                 /* ACC = pointer, 0 once all 128 matched */
         if (ptr == 0)

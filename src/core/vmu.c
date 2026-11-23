@@ -14,12 +14,6 @@
  */
 #include "vmu.h"
 
-#define PSW_CY     0x80
-#define PSW_AC     0x40
-#define PSW_OV     0x04
-#define PSW_RAMBK0 0x02
-#define PSW_IRBK   0x18     /* the indirect registers' bank */
-
 #define OSC_CF_HZ  6000000L /* the oscillators (OCR) */
 #define OSC_RC_HZ  872000L
 #define WRAM_MASK  0x1FF    /* VRMAD: 9 bits */
@@ -301,10 +295,10 @@ vmue_u8 vmue_mem_read(vmue_state *vmu, vmue_u16 addr)
         if ((addr & (XRAM_LINE - 1)) >= XRAM_LINE_USED)
             return 0xFF;
         return vmu->xram[vmu->sfr[SFR_XBNK]][addr];
-    case 2:
-        if (addr >= 6)
+    case XBNK_ICONS:
+        if (addr >= XICON_BYTES)
             return 0xFF;
-        return vmu->xram[2][addr];
+        return vmu->xram[XBNK_ICONS][addr];
     default:
         return 0xFF;
     }
@@ -335,9 +329,9 @@ void vmue_mem_write(vmue_state *vmu, vmue_u16 addr, vmue_u8 value)
         if ((addr & (XRAM_LINE - 1)) < XRAM_LINE_USED)
             vmu->xram[vmu->sfr[SFR_XBNK]][addr] = value;
         return;
-    case 2:
-        if (addr < 6)
-            vmu->xram[2][addr] = value;
+    case XBNK_ICONS:
+        if (addr < XICON_BYTES)
+            vmu->xram[XBNK_ICONS][addr] = value;
         return;
     default:
         return;
@@ -1142,16 +1136,16 @@ void vmue_reset(vmue_state *vmu)
     vmu->audio_volume = vol;
 
     /* Power-on SFR values, as DreamPotato sets them so it can run without a BIOS. */
-    sfr_write(vmu, SFR_IE, 0x80);
+    sfr_write(vmu, SFR_IE, IE_IE7);
     sfr_write(vmu, SFR_EXT, EXT_ROM);
     sfr_write(vmu, SFR_P1FCR, 0xBF);
     sfr_write(vmu, SFR_P3INT, 0xFD);
-    sfr_write(vmu, SFR_P3, 0xFF);
+    sfr_write(vmu, SFR_P3, P3_NONE);
     sfr_write(vmu, SFR_P7, P7_BATTERY_OK);          /* not docked */
     sfr_write(vmu, SFR_ISL, 0xC0);
     sfr_write(vmu, SFR_VSEL, 0xFC);
-    sfr_write(vmu, SFR_BTCR, 0x41);
-    sfr_write(vmu, SFR_VCCR, 0x80);
+    sfr_write(vmu, SFR_BTCR, BTCR_RUN | BTCR_INT0_IE);
+    sfr_write(vmu, SFR_VCCR, VCCR_LCD_ON);
     sfr_write(vmu, SFR_SP, 0x7F);
     vmu->bank = VMUE_BANK_ROM;
     vmu->pc = 0;
@@ -1175,21 +1169,21 @@ static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
     vmue_u32 blocks = (size + VMUE_BLOCK_SIZE - 1) / VMUE_BLOCK_SIZE;
 
     sfr_write(vmu, SFR_OCR, 0xA3);                  /* quartz /6 */
-    sfr_write(vmu, SFR_IE, 0x83);
-    sfr_write(vmu, SFR_IP, 0x02);
-    sfr_write(vmu, SFR_BTCR, 0x41);                 /* base timer on, int0 every 0.5 s */
+    sfr_write(vmu, SFR_IE, IE_IE7 | IE_IE1 | IE_IE0);
+    sfr_write(vmu, SFR_IP, IP_INT3_BT);
+    sfr_write(vmu, SFR_BTCR, BTCR_RUN | BTCR_INT0_IE);                 /* base timer on, int0 every 0.5 s */
     sfr_write(vmu, SFR_ISL, 0xC0);
     sfr_write(vmu, SFR_MCR, 0x09);
     sfr_write(vmu, SFR_CNR, 0x05);
     sfr_write(vmu, SFR_TDR, 0x20);
-    sfr_write(vmu, SFR_VCCR, 0x80);
+    sfr_write(vmu, SFR_VCCR, VCCR_LCD_ON);
     sfr_write(vmu, SFR_STAD, 0x00);
-    sfr_write(vmu, SFR_P1DDR, 0x80);
+    sfr_write(vmu, SFR_P1DDR, P1_SOUND);       /* P17 an output */
     sfr_write(vmu, SFR_P1FCR, 0xBF);
     sfr_write(vmu, SFR_P1, 0xC0);
     sfr_write(vmu, SFR_P3DDR, 0x00);
-    sfr_write(vmu, SFR_P3INT, 0x05);
-    sfr_write(vmu, SFR_P3, 0xFF);
+    sfr_write(vmu, SFR_P3INT, P3INT_IE | P3INT_CONT);
+    sfr_write(vmu, SFR_P3, P3_NONE);
     sfr_write(vmu, SFR_I01CR, 0x00);
     sfr_write(vmu, SFR_I23CR, 0x00);
     sfr_write(vmu, SFR_SCON0, 0x00);
@@ -1198,12 +1192,12 @@ static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
     sfr_write(vmu, SFR_T1LC, 0xFF);
     sfr_write(vmu, SFR_T1CNT, 0x00);
     sfr_write(vmu, SFR_T0CNT, 0x00);
-    sfr_write(vmu, SFR_FPR, 0x01);
+    sfr_write(vmu, SFR_FPR, FPR_BANK);
 
     /* Game icon on */
-    vmu->xram[2][1] = 0x00;
-    vmu->xram[2][2] = VMUE_ICON_GAME;
-    vmu->xram[2][3] = 0x00;
+    vmu->xram[XBNK_ICONS][XICON_FILE] = 0x00;
+    vmu->xram[XBNK_ICONS][XICON_GAME] = VMUE_ICON_GAME;
+    vmu->xram[XBNK_ICONS][XICON_CLOCK] = 0x00;
     sfr_write(vmu, SFR_XBNK, 0x00);
 
     /* BIOS variables in RAM bank 0 that GameModeLaunch / FindGame set: the
@@ -1213,7 +1207,7 @@ static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
 
     sfr_write(vmu, SFR_SP, 0x7F);
     vmu->sfr[SFR_PSW] |= PSW_RAMBK0;                /* application RAM bank */
-    vmu->sfr[SFR_EXT] ^= 0x01;                      /* not1 ext,0 */
+    vmu->sfr[SFR_EXT] ^= EXT_FLASH0;                /* not1 ext,0 */
     vmu->bank = (vmue_u8)ext_to_bank(vmu->sfr[SFR_EXT]);
     vmu->pc = 0;
 }
@@ -1288,7 +1282,7 @@ int vmue_boot_bios(vmue_state *vmu)
 int vmue_load_game(vmue_state *vmu, const vmue_u8 *vms, vmue_u32 size)
 {
     vmue_u32 i;
-    if (size > 0x10000L)
+    if (size > VMUE_GAME_AREA)
         return -1;
     for (i = 0; i < VMUE_FLASH_SIZE; i++)
         vmu->flash[i] = 0x00;
@@ -1369,6 +1363,6 @@ vmue_u8 vmue_get_icons(const vmue_state *vmu)
     const vmue_u8 *ic = vmu->xram[XBNK_ICONS];
     if (!(vmu->sfr[SFR_VCCR] & VCCR_LCD_ON))
         return 0;
-    return (vmue_u8)((ic[1] & VMUE_ICON_FILE) | (ic[2] & VMUE_ICON_GAME)
-                  | (ic[3] & VMUE_ICON_CLOCK) | (ic[4] & VMUE_ICON_FLASH));
+    return (vmue_u8)((ic[XICON_FILE] & VMUE_ICON_FILE) | (ic[XICON_GAME] & VMUE_ICON_GAME)
+                  | (ic[XICON_CLOCK] & VMUE_ICON_CLOCK) | (ic[XICON_FLASH] & VMUE_ICON_FLASH));
 }

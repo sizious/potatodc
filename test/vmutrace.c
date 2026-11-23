@@ -11,31 +11,33 @@
 #include "../src/core/vmu.h"
 #include "hostdci.h"
 
+#define BIOS_CALLS      VMUE_BIOS_FM_WRT_EX  /* the BIOS services: $100-$1FF */
+#define BIOS_CALLS_END  0x200
+
 static vmue_state g_vmu;
 
 static unsigned long op_count[256];
 static unsigned char pc_seen[65536];
 static unsigned long sfr_r[VMUE_SFR_COUNT], sfr_w[VMUE_SFR_COUNT];
-static unsigned char sfr_vals[0x80][256];
+static unsigned char sfr_vals[VMUE_SFR_COUNT][256];
 static unsigned long xram_gap_r, xram_gap_w, xbnk_bad;
 static int sp_min = 255, sp_max = 0;
 static vmue_u32 vms_size;
 static unsigned long exec_past_end, exec_bank1, exec_rom;
-static unsigned long rom_entry[0x200];         /* BIOS entry points reached (ROM bank) */
-static vmue_u8 g_bios[0x10000];
+static unsigned long rom_entry[BIOS_CALLS_END]; /* BIOS entry points reached (ROM bank) */
+static vmue_u8 g_bios[VMUE_ROM_SIZE];
+
+#define S(n) { SFR_##n, #n }
 
 static const char *sfr_name(int a)
 {
     static const struct { int a; const char *n; } t[] = {
-        {0x00,"ACC"},{0x01,"PSW"},{0x02,"B"},{0x03,"C"},{0x04,"TRL"},{0x05,"TRH"},{0x06,"SP"},
-        {0x07,"PCON"},{0x08,"IE"},{0x09,"IP"},{0x0D,"EXT"},{0x0E,"OCR"},{0x10,"T0CON"},{0x11,"T0PRR"},
-        {0x12,"T0L"},{0x13,"T0LR"},{0x14,"T0H"},{0x15,"T0HR"},{0x18,"T1CNT"},{0x1A,"T1LC"},{0x1B,"T1L"},
-        {0x1C,"T1HC"},{0x1D,"T1H"},{0x20,"MCR"},{0x22,"STAD"},{0x23,"CNR"},{0x24,"TDR"},{0x25,"XBNK"},
-        {0x27,"VCCR"},{0x30,"SCON0"},{0x31,"SBUF0"},{0x32,"SBR"},{0x34,"SCON1"},{0x35,"SBUF1"},
-        {0x44,"P1"},{0x45,"P1DDR"},{0x46,"P1FCR"},{0x4C,"P3"},{0x4D,"P3DDR"},{0x4E,"P3INT"},
-        {0x54,"FPR"},{0x5C,"P7"},{0x5D,"I01CR"},{0x5E,"I23CR"},{0x5F,"ISL"},{0x60,"VSEL?60"},
-        {0x61,"MPLSTA"},{0x62,"MPLRST"},{0x63,"VSEL"},{0x64,"VRMAD1"},{0x65,"VRMAD2"},{0x66,"VTRBF"},
-        {0x67,"VLREG"},{0x7F,"BTCR"},{-1,0} };
+        S(ACC),S(PSW),S(B),S(C),S(TRL),S(TRH),S(SP),S(PCON),S(IE),S(IP),S(EXT),S(OCR),
+        S(T0CNT),S(T0PRR),S(T0L),S(T0LR),S(T0H),S(T0HR),S(T1CNT),S(T1LC),S(T1L),S(T1HC),S(T1H),
+        S(MCR),S(STAD),S(CNR),S(TDR),S(XBNK),S(VCCR),S(SCON0),S(SBUF0),S(SBR),S(SCON1),S(SBUF1),
+        S(P1),S(P1DDR),S(P1FCR),S(P3),S(P3DDR),S(P3INT),S(FPR),S(P7),S(I01CR),S(I23CR),S(ISL),
+        {0x60,"VSEL?60"},{0x61,"MPLSTA"},{0x62,"MPLRST"},         /* not emulated: no SFR_* */
+        S(VSEL),S(VRMAD1),S(VRMAD2),S(VTRBF),{0x67,"VLREG"},S(BTCR),{-1,0} };
     int i;
     for (i = 0; t[i].n; i++) if (t[i].a == a) return t[i].n;
     return 0;
@@ -73,17 +75,17 @@ static const char *op_name(int b)
 
 void vmue_trace_mem(vmue_state *vmu, vmue_u16 addr, vmue_u8 value, int is_write)
 {
-    if (addr >= 0x100 && addr < 0x180)
+    if (addr >= VMUE_SFR_BASE && addr < VMUE_XRAM_BASE)
     {
-        int a = addr - 0x100;
+        int a = addr - VMUE_SFR_BASE;
         if (is_write) { sfr_w[a]++; sfr_vals[a][value] = 1; }
         else sfr_r[a]++;
     }
-    else if (addr >= 0x180)
+    else if (addr >= VMUE_XRAM_BASE)
     {
         int x = vmu->sfr[SFR_XBNK];
-        if (x > 2) xbnk_bad++;
-        else if (x < 2 && ((addr - 0x180) & 0xF) >= 0xC) { if (is_write) xram_gap_w++; else xram_gap_r++; }
+        if (x > XBNK_ICONS) xbnk_bad++;
+        else if (x < XBNK_ICONS && ((addr - VMUE_XRAM_BASE) & (XRAM_LINE - 1)) >= XRAM_LINE_USED) { if (is_write) xram_gap_w++; else xram_gap_r++; }
     }
 }
 
@@ -94,7 +96,7 @@ void vmue_trace_exec(vmue_state *vmu, vmue_u16 pc, vmue_u8 b0, vmue_u8 b1, vmue_
     op_count[b0]++;
     if (vmu->bank == VMUE_BANK_FLASH0) { pc_seen[pc] = 1; if (pc >= vms_size) exec_past_end++; }
     else if (vmu->bank == VMUE_BANK_FLASH1) exec_bank1++;
-    else { exec_rom++; if (pc < 0x200 && pc >= 0x100) rom_entry[pc]++; }
+    else { exec_rom++; if (pc < BIOS_CALLS_END && pc >= BIOS_CALLS) rom_entry[pc]++; }
     if (sp < sp_min) sp_min = sp;
     if (sp > sp_max) sp_max = sp;
 }
@@ -102,7 +104,7 @@ void vmue_trace_exec(vmue_state *vmu, vmue_u16 pc, vmue_u8 b0, vmue_u8 b1, vmue_
 int main(int argc, char **argv)
 {
     FILE *f;
-    static unsigned char buf[0x20000];             /* room for a 64 KB game as DCI (+32) */
+    static unsigned char buf[VMUE_FLASH_SIZE];     /* room for a 64 KB game as DCI (+32) */
     double secs = 60;
     long frames, i;
     vmue_u32 frac = 0;
@@ -138,7 +140,7 @@ int main(int argc, char **argv)
     printf("== %s, %.0f s, status %d\n", argv[1], i / 60.0, g_vmu.status);
     {
         int e, any = 0;
-        for (e = 0x100; e < 0x200; e++)
+        for (e = BIOS_CALLS; e < BIOS_CALLS_END; e++)
             if (rom_entry[e] && (e & 7) == 0)
             {
                 printf("%sBIOS $%04X x%lu", any ? ", " : "ROM entries reached: ", e, rom_entry[e]);
@@ -197,7 +199,7 @@ int main(int argc, char **argv)
             {
                 const char *s;
                 d9 = ((b0 & 0x10) << 4) | b1;
-                s = d9 >= 0x100 ? sfr_name(d9 - 0x100) : 0;
+                s = d9 >= VMUE_SFR_BASE ? sfr_name(d9 - VMUE_SFR_BASE) : 0;
                 if ((b0 & 0xE0) >= 0x40 && (b0 & 0xE0) <= 0x80)
                 {   size = 3; sprintf(ops, "%s%s%03X,%d,%04X", s ? s : "", s ? "/" : "", d9, b0 & 7, (pc + 3 + (signed char)b2) & 0xFFFF); }
                 else sprintf(ops, "%s%s%03X,%d", s ? s : "", s ? "/" : "", d9, b0 & 7);
@@ -213,7 +215,7 @@ int main(int argc, char **argv)
                 int m = b0 & 7, row = b0 & 0xF0;
                 char opnd[24];
                 if (m == 1) sprintf(opnd, "#%02X", b1);
-                else if (m < 4) { const char *s; d9 = ((b0 & 1) << 8) | b1; s = d9 >= 0x100 ? sfr_name(d9 - 0x100) : 0;
+                else if (m < 4) { const char *s; d9 = ((b0 & 1) << 8) | b1; s = d9 >= VMUE_SFR_BASE ? sfr_name(d9 - VMUE_SFR_BASE) : 0;
                                   sprintf(opnd, "%s%s%03X", s ? s : "", s ? "/" : "", d9); }
                 else { sprintf(opnd, "@R%d", b0 & 3); size = 1; }
                 if (row == 0x20) { if (m < 4) { size = 3; sprintf(ops, "#%02X,%s", b2, opnd); } else { size = 2; sprintf(ops, "#%02X,%s", b1, opnd); } }
@@ -223,19 +225,19 @@ int main(int argc, char **argv)
                 else strcpy(ops, opnd);
             }
             if (b0 == 0x60 || b0 == 0x61 || b0 == 0x70 || b0 == 0x71)
-            { const char *s; d9 = ((b0 & 1) << 8) | b1; s = d9 >= 0x100 ? sfr_name(d9 - 0x100) : 0; sprintf(ops, "%s%s%03X", s ? s : "", s ? "/" : "", d9); }
+            { const char *s; d9 = ((b0 & 1) << 8) | b1; s = d9 >= VMUE_SFR_BASE ? sfr_name(d9 - VMUE_SFR_BASE) : 0; sprintf(ops, "%s%s%03X", s ? s : "", s ? "/" : "", d9); }
             printf("%04X  %02X %02X %02X  %-6s %s\n", pc, b0, b1, b2, nm, ops);
             (void)size;
         }
     }
     printf("SFRs (reads/writes, values written):\n");
-    for (a = 0; a < 0x80; a++)
+    for (a = 0; a < VMUE_SFR_COUNT; a++)
     {
         const char *nm;
         if (!sfr_r[a] && !sfr_w[a]) continue;
         nm = sfr_name(a);
-        printf("  %03X %-8s r%-9lu w%-9lu", 0x100 + a, nm ? nm : "**UNDOC**", sfr_r[a], sfr_w[a]);
-        if (a != 0 && a != 1 && a != 2 && a != 3 && a != 6)
+        printf("  %03X %-8s r%-9lu w%-9lu", VMUE_SFR_BASE + a, nm ? nm : "**UNDOC**", sfr_r[a], sfr_w[a]);
+        if (a != SFR_ACC && a != SFR_PSW && a != SFR_B && a != SFR_C && a != SFR_SP)
             for (v = 0, n = 0; v < 256; v++)
                 if (sfr_vals[a][v]) { if (n++ < 10) printf(" %02X", v); }
         printf("\n");

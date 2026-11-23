@@ -17,7 +17,7 @@
 #include "hostdci.h"
 
 static vmue_state vmu;
-static vmue_u8 bios[0x10000];
+static vmue_u8 bios[VMUE_ROM_SIZE];
 
 static unsigned long hash_lcd(const vmue_u8 *p)
 {
@@ -46,22 +46,22 @@ static int header_text(const vmue_u8 *p, int n, int min_chars)
 static int looks_like_game(const vmue_u8 *d, long n)
 {
     int a, jumps = 0;
-    if (n < 0x280) return 0;
-    for (a = 0; a <= 0x4B; a = a ? a + 8 : 3)
+    if (n < VMUE_GAME_HEADER + VMUE_HEADER_SIZE) return 0;
+    for (a = 0; a <= VEC_P3; a = a ? a + 8 : VEC_INT0)   /* each vector slot */
     {
         vmue_u8 op = d[a];
         if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
             jumps++;
     }
     if (jumps >= 8) return 1;
-    return !header_text(d, 16, 4) && header_text(d + 0x200, 16, 1);   /* 4: not two stray bytes of code */
+    return !header_text(d, 16, 4) && header_text(d + VMUE_GAME_HEADER, 16, 1);   /* 4: not two stray bytes of code */
 }
 
 #define MAX_HASH 4096
 
 int main(int argc, char **argv)
 {
-    static vmue_u8 vms[0x20000];
+    static vmue_u8 vms[VMUE_FLASH_SIZE];
     static unsigned long seen[MAX_HASH];
     const char *bios_path = NULL;
     int seconds = 60, a = 1;
