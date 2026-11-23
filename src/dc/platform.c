@@ -80,29 +80,41 @@ int storage_has_dcload(void)
 /* ---------------------------------------------------------------------- */
 /*
  * When a Ginsu menu launcher (Manifest) starts a program, GINXFER.BIN parses the
- * loaded binary for a GINSU_COMMAND_XFER structure (Katana's ginsu.h: 0x2000
- * bytes beginning with 'GINS', version 1, verify $3AC59E76, size $2000) and
+ * loaded binary for a GINSU_COMMAND_XFER structure (Katana's ginsu.h: GCX_SIZE
+ * bytes beginning with GCX_HEADER_ID, GCX_VERSION_ID, GCX_VERIFY_ID, GCX_SIZE) and
  * writes the launch context into it: command line arguments (Ginsu.Command, the
  * target executable path, e.g. "\VMU_001\PNA.BIN") and base path.
  * PotatoDC embeds an empty structure which remains zeroed unless populated by Ginsu.
  */
+/* The names of Katana's ginsu.h */
+#define GCX_HEADER_ID       0x47494E53u     /* 'GINS' (in memory "SNIG", little-endian) */
+#define GCX_VERSION_ID      1
+#define GCX_VERIFY_ID       0x3AC59E76u
+#define GCX_SIZE            0x2000          /* gcx_Size: sizeof the whole block */
+#define GCX_SIZE_SMALL_INFO 64
+#define GCX_SIZE_LARGE_INFO 256
+#define GCX_SIZE_RESERVED   (GCX_SIZE - 0x380)
+
 typedef struct
 {
     uint32_t header, version, verify, size;
     uint32_t load_addr, load_sectors, first_gdda, launch_via_xfer, exec_fn;
     uint32_t pad[7];
-    char     run_default[64];       /* $040 */
-    char     xfer_program[64];      /* $080 */
-    char     base_path[64];         /* $0C0 */
-    char     cmdline[256];          /* $100 */
-    char     user_data[256];        /* $200 */
-    char     corner_icon[64];       /* $300 */
-    char     path_default[64];      /* $340 */
-    char     reserved[0x2000 - 0x380];
+    char     run_default[GCX_SIZE_SMALL_INFO];  /* $040 */
+    char     xfer_program[GCX_SIZE_SMALL_INFO]; /* $080 */
+    char     base_path[GCX_SIZE_SMALL_INFO];    /* $0C0 */
+    char     cmdline[GCX_SIZE_LARGE_INFO];      /* $100 */
+    char     user_data[GCX_SIZE_LARGE_INFO];    /* $200 */
+    char     corner_icon[GCX_SIZE_SMALL_INFO];  /* $300 */
+    char     path_default[GCX_SIZE_SMALL_INFO]; /* $340 */
+    char     reserved[GCX_SIZE_RESERVED];       /* $380 */
 } ginsu_context;
 
+/* GINXFER checks gcx_Size: the block must be exactly GCX_SIZE bytes */
+typedef char ginsu_context_size_check[sizeof(ginsu_context) == GCX_SIZE ? 1 : -1];
+
 volatile ginsu_context g_ginsu_context __attribute__((aligned(32), used)) = {
-    0x47494E53u /* 'GINS' */, 1, 0x3AC59E76u, 0x2000
+    GCX_HEADER_ID, GCX_VERSION_ID, GCX_VERIFY_ID, GCX_SIZE
 };
 
 static int ginsu_started(void)
@@ -110,8 +122,8 @@ static int ginsu_started(void)
     /* (The header signature is omitted from comparison logic to prevent the
        literal value from appearing in the literal pool, which GINXFER could
        mistakenly identify as our context block) */
-    return g_ginsu_context.version == 1 && g_ginsu_context.verify == 0x3AC59E76u
-        && g_ginsu_context.size == 0x2000 && g_ginsu_context.cmdline[0];
+    return g_ginsu_context.version == GCX_VERSION_ID && g_ginsu_context.verify == GCX_VERIFY_ID
+        && g_ginsu_context.size == GCX_SIZE && g_ginsu_context.cmdline[0];
 }
 
 /*
