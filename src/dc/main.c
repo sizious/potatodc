@@ -2158,23 +2158,25 @@ static void settings_build(uint8_t b[SET_LEN])
     }
 }
 
-static void settings_apply(const uint8_t *b, int n)
+/* Returns 1 if b is PotatoDC's settings (applied), 0 if not (nothing changed) */
+static int settings_apply(const uint8_t *b, int n)
 {
     int k;
     if (n < 9 || memcmp(b, "PDCC", 4) || b[4] != 1)
-        return;
+        return 0;
     g_muted = !b[5];
     if (b[6] <= 2)
         g_tv_filter = b[6];
     save_set_card(b[7]);
     if (g_standalone || b[8] == 0)
-        return;
+        return 1;
     if (b[8] == 1)
         g_bios_sel = 0;
     else
         for (k = 0; k < g_nbios; k++)       /* that dump, if it is still there */
             if (n >= SET_LEN && g_bioses[k].ver[0] && !strncmp(g_bioses[k].ver, (const char *)b + 9, 40))
                 g_bios_sel = k + 1;
+    return 1;
 }
 
 /* At start-up, after the BIOS dumps are found */
@@ -2182,16 +2184,21 @@ static void settings_load(void)
 {
     uint8_t b[SET_LEN];
     char where[3], msg[48];
-    int n = settings_read(b, SET_LEN, where, &g_set_port, &g_set_unit);
+    int n = settings_read(b, SET_LEN, where, &g_set_port, &g_set_unit), ok = 0;
     if (n > 0)
     {
         memset(b + n, 0, (size_t)(SET_LEN - n));
-        settings_apply(b, n);
-        snprintf(msg, sizeof msg, "Settings loaded from VMU %s", where);
-        notice(msg);                        /* no beep: only a save beeps */
+        ok = settings_apply(b, n);
+        if (ok)
+        {
+            snprintf(msg, sizeof msg, "Settings loaded from VMU %s", where);
+            notice(msg);                    /* no beep: only a save beeps */
+        }
+        else                                /* defaults kept; the next save replaces the file */
+            printf("settings: POTATODC.SYS on VMU %s is not valid, ignored\n", where);
     }
     settings_build(g_set_saved);            /* what to compare with from now on */
-    if (n > 0 && g_standalone)
+    if (ok && g_standalone)                 /* its BIOS choice, kept as it is */
         memcpy(g_set_saved + 8, b + 8, SET_LEN - 8);
 }
 

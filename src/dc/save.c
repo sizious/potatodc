@@ -395,7 +395,7 @@ int settings_read(uint8_t *out, int max, char where[3], int *port, int *unit)
         free(buf);
         if (n >= 0)
         {
-            printf("settings: %s loaded from VMU %s\n", SETTINGS_FILE, where);
+            printf("settings: %s found on VMU %s\n", SETTINGS_FILE, where);   /* main.c checks it */
             return n;
         }
     }
