@@ -1375,45 +1375,6 @@ static void copy_free(void)
     memset(&g_copy, 0, sizeof g_copy);
 }
 
-/* Header text: ASCII or half-width katakana (Japanese titles), and from the
-   first NUL on only padding. Needs at least one character. */
-static int header_text(const uint8_t *p, int n, int min_chars)
-{
-    int i, chars = 0, ended = 0;
-    for (i = 0; i < n; i++)
-    {
-        uint8_t c = p[i];
-        if (c == 0x00) { ended = 1; continue; }
-        if (ended && c != 0x20) return 0;
-        if ((c >= 0x20 && c <= 0x7E) || (c >= 0xA1 && c <= 0xDF)) { if (c != 0x20) chars++; }
-        else return 0;
-    }
-    return chars >= min_chars;
-}
-
-/*
- * A game VMS starts with the interrupt vector table (jumps at $00, $03, $0B,
- * ..., $4B) and has its header at $200; a data VMS starts with the header.
- * Game if most vector slots hold a jump (101 of 103 files tested), or if it
- * starts with code and has a header at $200 (small programs such as Snaky
- * that leave most vectors empty).
- */
-static int looks_like_game(const uint8_t *d, long n)
-{
-    int a, jumps = 0;
-    if (n < VMUE_GAME_HEADER + VMUE_HEADER_SIZE)
-        return 0;
-    for (a = 0; a <= VEC_P3; a = a ? a + 8 : VEC_INT0)   /* each vector slot */
-    {
-        uint8_t op = d[a];
-        if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
-            jumps++;
-    }
-    if (jumps >= 8)
-        return 1;
-    return !header_text(d, 16, 4) && header_text(d + VMUE_GAME_HEADER, 16, 1);   /* 4: not two stray bytes of code */
-}
-
 /* The VMU chosen in the menu (VMU: Auto = the first one found) */
 static maple_device_t *find_memcard(char where[3])
 {
@@ -1462,12 +1423,12 @@ static void plan_copy(const vms_file *f)
         /* No VMI: name from the file name, type from the layout */
         for (i = 0; i < VMU_FILENAME_SIZE && f->name[i] && f->name[i] != '.'; i++)
             c->fname[i] = (char)toupper((unsigned char)f->name[i]);
-        mode = looks_like_game(vms, vms_n) ? VMI_MODE_GAME : 0;
+        mode = vmue_looks_like_game(vms, (vmue_u32)vms_n) ? VMI_MODE_GAME : 0;
     }
     c->fname[VMU_FILENAME_SIZE] = 0;
     c->game = (mode & VMI_MODE_GAME) != 0;
     c->nocopy = (mode & VMI_MODE_NOCOPY) != 0;
-    if (!c->game && looks_like_game(vms, vms_n))
+    if (!c->game && vmue_looks_like_game(vms, (vmue_u32)vms_n))
     {
         c->game = 1;
         c->fixed_type = 1;

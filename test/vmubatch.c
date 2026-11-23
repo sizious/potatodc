@@ -28,35 +28,6 @@ static unsigned long hash_lcd(const vmue_u8 *p)
     return h;
 }
 
-/* Same test as dc/main.c (copy to VMU): vector table, else code + header. */
-static int header_text(const vmue_u8 *p, int n, int min_chars)
-{
-    int i, chars = 0, ended = 0;
-    for (i = 0; i < n; i++)
-    {
-        vmue_u8 c = p[i];
-        if (c == 0x00) { ended = 1; continue; }
-        if (ended && c != 0x20) return 0;
-        if ((c >= 0x20 && c <= 0x7E) || (c >= 0xA1 && c <= 0xDF)) { if (c != 0x20) chars++; }
-        else return 0;
-    }
-    return chars >= min_chars;
-}
-
-static int looks_like_game(const vmue_u8 *d, long n)
-{
-    int a, jumps = 0;
-    if (n < VMUE_GAME_HEADER + VMUE_HEADER_SIZE) return 0;
-    for (a = 0; a <= VEC_P3; a = a ? a + 8 : VEC_INT0)   /* each vector slot */
-    {
-        vmue_u8 op = d[a];
-        if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
-            jumps++;
-    }
-    if (jumps >= 8) return 1;
-    return !header_text(d, 16, 4) && header_text(d + VMUE_GAME_HEADER, 16, 1);   /* 4: not two stray bytes of code */
-}
-
 #define MAX_HASH 4096
 
 int main(int argc, char **argv)
@@ -136,7 +107,7 @@ int main(int argc, char **argv)
         printf("%s\t%04X\t%s\t%.1f\t%d\t%d\t%d\t%d\t%lu\t%s\n",
                vmu.status == VMUE_RUNNING ? "RUN" : vmu.status == VMUE_EXITED ? "EXIT" : "BADCALL",
                vmu.status == VMUE_BAD_BIOS_CALL ? vmu.bad_call_pc : 0,
-               looks_like_game(vms, n) ? "game" : "data?",
+               vmue_looks_like_game(vms, (vmue_u32)n) ? "game" : "data?",
                last_change / 60.0, nseen,
                frame ? changing * 100 / frame : 0, frame ? blank * 100 / frame : 0,
                audio_all ? (int)(audio_nz * 100 / audio_all) : 0, (unsigned long)vmu.flash_writes, name);

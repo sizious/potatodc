@@ -82,3 +82,42 @@ int vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_
     }
     return 0;
 }
+
+/* Header text: ASCII or half-width katakana (Japanese titles), and from the
+   first NUL on only padding. Needs at least one character. */
+static int header_text(const vmue_u8 *p, int n, int min_chars)
+{
+    int i, chars = 0, ended = 0;
+    for (i = 0; i < n; i++)
+    {
+        vmue_u8 c = p[i];
+        if (c == 0x00) { ended = 1; continue; }
+        if (ended && c != 0x20) return 0;
+        if ((c >= 0x20 && c <= 0x7E) || (c >= 0xA1 && c <= 0xDF)) { if (c != 0x20) chars++; }
+        else return 0;
+    }
+    return chars >= min_chars;
+}
+
+/*
+ * A game VMS starts with the interrupt vector table (jumps at $00, $03, $0B,
+ * ..., $4B) and has its header at $200; a data VMS starts with the header.
+ * Game if most vector slots hold a jump (101 of 103 files tested), or if it
+ * starts with code and has a header at $200 (small programs such as Snaky
+ * that leave most vectors empty).
+ */
+int vmue_looks_like_game(const vmue_u8 *d, vmue_u32 n)
+{
+    int a, jumps = 0;
+    if (n < VMUE_GAME_HEADER + VMUE_HEADER_SIZE)
+        return 0;
+    for (a = 0; a <= VEC_P3; a = a ? a + 8 : VEC_INT0)   /* each vector slot */
+    {
+        vmue_u8 op = d[a];
+        if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
+            jumps++;
+    }
+    if (jumps >= 8)
+        return 1;
+    return !header_text(d, 16, 4) && header_text(d + VMUE_GAME_HEADER, 16, 1);   /* 4: not two stray bytes of code */
+}

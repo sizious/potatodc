@@ -253,6 +253,9 @@ int     vmue_dci_decode(const vmue_u8 *dci, vmue_u32 size, vmue_u8 *vms, vmue_u3
 int     vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_u32 vms_max,
                               vmue_u32 *vms_size, vmue_dci_info *info);
 
+/* A bare VMS (no VMI or DCI to say): 1 if it looks like a game, 0 like a data file (vmu_image.c) */
+int     vmue_looks_like_game(const vmue_u8 *vms, vmue_u32 size);
+
 /* Internal helpers shared with vmu_hle.c */
 vmue_u8  vmue_mem_read(vmue_state *vmu, vmue_u16 addr);
 void    vmue_mem_write(vmue_state *vmu, vmue_u16 addr, vmue_u8 value);
