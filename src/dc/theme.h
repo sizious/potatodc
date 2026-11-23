@@ -7,6 +7,10 @@
 #define SCREEN_W 640
 #define SCREEN_H 480
 
+/* ARGB8888: alpha 255, and the vertex colour that leaves a texture as it is */
+#define ARGB_OPAQUE 0xFF000000u
+#define ARGB_WHITE  0xFFFFFFFFu
+
 /* The VMU screen's frame, by default (and in the plain layout) */
 #define THEME_BEZEL_DEFAULT 0xFF303840u
 

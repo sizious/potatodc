@@ -145,6 +145,7 @@ static uint8_t   *g_vms_data;
    the menu picks one, or the built-in stand-ins (HLE) */
 #define BIOS_NAME   "VMU_BIOS.BIN"
 #define BIOS_SIZE   VMUE_ROM_SIZE
+#define ROM_ERASED  0xFF            /* an unprogrammed byte */
 #define LOAD_FILE_MAX  (2 * VMUE_FLASH_SIZE)   /* the largest file read (a whole .VMU is 128 KB) */
 #define VMS_DESC       0x10    /* VMS header: the long description (shown in the file list) */
 #define VMS_DESC_LEN   32
@@ -384,7 +385,7 @@ static void add_bios(const char *path, int quiet)
         free(size < 0 ? NULL : data);
         return;
     }
-    if (size != BIOS_SIZE || data[VMUE_BIOS_FM_WRT_EX] == 0xFF || data[VMUE_BIOS_EXIT_EX] == 0xFF)   /* its service table is there */
+    if (size != BIOS_SIZE || data[VMUE_BIOS_FM_WRT_EX] == ROM_ERASED || data[VMUE_BIOS_EXIT_EX] == ROM_ERASED)   /* its service table is there */
     {
         if (!quiet)
             printf("bios: %s ignored (%ld bytes, not a VMU BIOS)\n", path, size);
@@ -770,6 +771,9 @@ static int        g_bar_y = -1;      /* highlight bar behind the selected row */
 static int        g_popup_x, g_popup_y, g_popup_w, g_popup_h;
 /* Colours. Plain layout text (RGB565, as rgb565() below, but a constant) */
 #define RGB565(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+#define RGB565_ARGB(c)  (ARGB_OPAQUE | (((uint32_t)(c) & 0xF800) << 8) | (((uint32_t)(c) & 0x07E0) << 5) \
+                        | (((uint32_t)(c) & 0x001F) << 3))
+#define BLACK   RGB565(0, 0, 0)
 #define WHITE   RGB565(255, 255, 255)
 #define GREY    RGB565(120, 120, 120)
 #define LIGHT   RGB565(200, 200, 200)
@@ -843,11 +847,11 @@ static void txt_at(int x, int y, int size, uint32_t fg, const char *s0)
     it->y = (int16_t)y;
     it->size = (uint8_t)size;
     it->icon = -1;
-    it->argb = 0xFF000000 | ((fg & 0xF800) << 8) | ((fg & 0x07E0) << 5) | ((fg & 0x001F) << 3);
+    it->argb = RGB565_ARGB(fg);
     snprintf(it->s, sizeof it->s, "%s", s);
     if (!theme_has_font() && x >= 64 && y >= TXT_Y && y + BFONT_HEIGHT <= TXT_Y + TXT_H)
         bfont_draw_str_ex(g_txt_pix + (y - TXT_Y) * TXT_W + (x - 64), TXT_W,
-                          fg, 0x0000, 16, false, s);
+                          fg, BLACK, 16, false, s);
 }
 
 /* Theme layout: text with an ARGB colour (needs FONT.PVR); a name between
@@ -1078,9 +1082,9 @@ static void draw_text_layer(void)
     if (g_notice_w > 0)     /* notice: frame, then its inside, opaque (short: must read at once) */
     {
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_notice_x - 2, g_notice_y - 2, g_notice_x + g_notice_w + 2,
-             g_notice_y + g_notice_h + 2, 0, 0, g_theme.popup_border | 0xFF000000u, 3.6f);
+             g_notice_y + g_notice_h + 2, 0, 0, g_theme.popup_border | ARGB_OPAQUE, 3.6f);
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_notice_x, g_notice_y, g_notice_x + g_notice_w,
-             g_notice_y + g_notice_h, 0, 0, g_theme.popup | 0xFF000000u, 3.7f);
+             g_notice_y + g_notice_h, 0, 0, g_theme.popup | ARGB_OPAQUE, 3.7f);
     }
     if (g_bar_y >= 0)       /* highlight bar behind the selected list row */
         quad(0, 0, 0, PVR_LIST_TR_POLY, g_theme.bar_x, g_bar_y - 1, g_theme.bar_x + g_theme.bar_w,
@@ -1109,7 +1113,7 @@ static void draw_text_layer(void)
     pvr_poly_compile(&hdr, &cxt);
     pvr_prim(&hdr, sizeof hdr);
 
-    v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = 4.0f;
+    v.argb = ARGB_WHITE; v.oargb = 0; v.z = 4.0f;
     v.flags = PVR_CMD_VERTEX; v.x = 64; v.y = TXT_Y; v.u = 0; v.v = 0; pvr_prim(&v, sizeof v);
     v.x = 64 + TXT_W; v.u = 1; pvr_prim(&v, sizeof v);
     v.x = 64; v.y = TXT_Y + TXT_H; v.u = 0; v.v = 1; pvr_prim(&v, sizeof v);
@@ -1229,7 +1233,7 @@ static void draw_icons_strip(void)
         cxt.txr.env = PVR_TXRENV_REPLACE;
         pvr_poly_compile(&hdr, &cxt);
         pvr_prim(&hdr, sizeof hdr);
-        v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = 3.5f;
+        v.argb = ARGB_WHITE; v.oargb = 0; v.z = 3.5f;
         v.flags = PVR_CMD_VERTEX;     v.x = cx - sz / 2; v.y = iy;      v.u = i / 4.0f;       v.v = 0; pvr_prim(&v, sizeof v);
         v.x = cx + sz / 2; v.u = (i + 1) / 4.0f;                                                   pvr_prim(&v, sizeof v);
         v.x = cx - sz / 2; v.y = iy + sz; v.u = i / 4.0f; v.v = 1;                                 pvr_prim(&v, sizeof v);
@@ -1758,7 +1762,7 @@ static void render_frame(void)
         draw_icons_strip();
         quad(g_lcd_tex, 64, 32, PVR_LIST_OP_POLY, LCD_X, LCD_Y,
              LCD_X + VMUE_LCD_W * LCD_SCALE, LCD_Y + VMUE_LCD_H * LCD_SCALE,
-             48.0f / 64.0f, 1.0f, 0xFFFFFFFF, 3.0f);
+             48.0f / 64.0f, 1.0f, ARGB_WHITE, 3.0f);
     }
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);

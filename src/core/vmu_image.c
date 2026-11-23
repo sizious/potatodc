@@ -13,6 +13,21 @@
 
 #define BLK VMUE_BLOCK_SIZE
 
+/* vmue_looks_like_game(): the instructions a vector slot starts with */
+#define OP_BR        0x01
+#define OP_BRF       0x11
+#define OP_JMPF      0x21
+#define OP_JMP_FIRST 0x28   /* JMP a12: 0x28-0x2F (the a12 bits 8-10 in the opcode) */
+#define OP_JMP_LAST  0x2F
+#define OP_RET       0xA0
+#define OP_RETI      0xB0
+
+/* VMS header text: ASCII, or half-width katakana (JIS X 0201) */
+#define CH_SPACE     0x20
+#define CH_ASCII_END 0x7E
+#define CH_KANA_FIRST 0xA1
+#define CH_KANA_LAST 0xDF
+
 static vmue_u16 rd16(const vmue_u8 *p)
 {
     return (vmue_u16)(p[0] | (p[1] << 8));
@@ -92,8 +107,11 @@ static int header_text(const vmue_u8 *p, int n, int min_chars)
     {
         vmue_u8 c = p[i];
         if (c == 0x00) { ended = 1; continue; }
-        if (ended && c != 0x20) return 0;
-        if ((c >= 0x20 && c <= 0x7E) || (c >= 0xA1 && c <= 0xDF)) { if (c != 0x20) chars++; }
+        if (ended && c != CH_SPACE) return 0;
+        if ((c >= CH_SPACE && c <= CH_ASCII_END) || (c >= CH_KANA_FIRST && c <= CH_KANA_LAST))
+        {
+            if (c != CH_SPACE) chars++;
+        }
         else return 0;
     }
     return chars >= min_chars;
@@ -114,7 +132,8 @@ int vmue_looks_like_game(const vmue_u8 *d, vmue_u32 n)
     for (a = 0; a <= VEC_P3; a = a ? a + 8 : VEC_INT0)   /* each vector slot */
     {
         vmue_u8 op = d[a];
-        if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
+        if (op == OP_JMPF || op == OP_BR || op == OP_BRF || op == OP_RET || op == OP_RETI
+            || (op >= OP_JMP_FIRST && op <= OP_JMP_LAST))
             jumps++;
     }
     if (jumps >= 8)

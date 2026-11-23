@@ -29,6 +29,8 @@
 #define FLASH_PAGE       128
 
 #define NO_INT     0xFFFF
+#define SP_START   0x7F     /* the stack: RAM bank 0 from $80 up (PUSH pre-increments) */
+#define OPEN_BUS   0xFF     /* read from XRAM nothing is mapped at */
 
 static vmue_u8 g_cycles[256];
 static int    g_tables_ready = 0;
@@ -293,14 +295,14 @@ vmue_u8 vmue_mem_read(vmue_state *vmu, vmue_u16 addr)
     case 0:
     case 1:
         if ((addr & (XRAM_LINE - 1)) >= XRAM_LINE_USED)
-            return 0xFF;
+            return OPEN_BUS;
         return vmu->xram[vmu->sfr[SFR_XBNK]][addr];
     case XBNK_ICONS:
         if (addr >= XICON_BYTES)
-            return 0xFF;
+            return OPEN_BUS;
         return vmu->xram[XBNK_ICONS][addr];
     default:
-        return 0xFF;
+        return OPEN_BUS;
     }
 }
 
@@ -1146,7 +1148,7 @@ void vmue_reset(vmue_state *vmu)
     sfr_write(vmu, SFR_VSEL, 0xFC);
     sfr_write(vmu, SFR_BTCR, BTCR_RUN | BTCR_INT0_IE);
     sfr_write(vmu, SFR_VCCR, VCCR_LCD_ON);
-    sfr_write(vmu, SFR_SP, 0x7F);
+    sfr_write(vmu, SFR_SP, SP_START);
     vmu->bank = VMUE_BANK_ROM;
     vmu->pc = 0;
 }
@@ -1205,7 +1207,7 @@ static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
     vmu->ram[0][V_GAME_LAST_BLK] = (vmue_u8)(blocks ? blocks - 1 : 0);
     vmu->ram[0][V_BATTERY_CHECK] = 0x00;
 
-    sfr_write(vmu, SFR_SP, 0x7F);
+    sfr_write(vmu, SFR_SP, SP_START);
     vmu->sfr[SFR_PSW] |= PSW_RAMBK0;                /* application RAM bank */
     vmu->sfr[SFR_EXT] ^= EXT_FLASH0;                /* not1 ext,0 */
     vmu->bank = (vmue_u8)ext_to_bank(vmu->sfr[SFR_EXT]);
@@ -1321,7 +1323,7 @@ void vmue_set_date(vmue_state *vmu, int year, int month, int day, int hour, int 
     r[V_LEAP_YEAR] = (vmue_u8)leap;
     r[V_YEAR_DIV4_HI] = (vmue_u8)((year / 4) >> 8);  /* UpdateLeapYear */
     r[V_YEAR_DIV4_LO] = (vmue_u8)(year / 4);
-    r[V_DATE_SET] = 0xFF;
+    r[V_DATE_SET] = V_DATE_IS_SET;
 }
 
 /* ------------------------------------------------------------------ */

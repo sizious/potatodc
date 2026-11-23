@@ -290,7 +290,8 @@ void    vmue_hle_clock_tick(vmue_state *vmu);
 #define V_BUTTONS_LAST   0x72
 #define V_FAST_TICK_OFF  0x73
 #define V_FAST_TICKS     0x74
-#define V_DATE_SET       0xFF   /* $FF once the date is set */
+#define V_DATE_SET       0xFF   /* V_DATE_IS_SET once the date is set */
+#define V_DATE_IS_SET    0xFF
 
 /* SFR offsets (address - VMUE_SFR_BASE) */
 #define SFR_ACC    0x00

@@ -285,7 +285,7 @@ static uint32_t parse_color(const char *v)
     unsigned long c;
     if (*v == '#') v++;
     c = strtoul(v, NULL, 16);
-    return strlen(v) <= 6 ? (uint32_t)(0xFF000000ul | c) : (uint32_t)c;
+    return strlen(v) <= 6 ? (uint32_t)(ARGB_OPAQUE | c) : (uint32_t)c;
 }
 
 static void set_box(theme_box *b, const char *key, int v)
@@ -799,7 +799,7 @@ int theme_draw_icon(int icon, float x, float y, float size, float z)
     cxt.txr.alpha = PVR_TXRALPHA_ENABLE;
     pvr_poly_compile(&hdr, &cxt);
     pvr_prim(&hdr, sizeof hdr);
-    v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = z;
+    v.argb = ARGB_WHITE; v.oargb = 0; v.z = z;
     v.flags = PVR_CMD_VERTEX;     v.x = x;        v.y = y;        v.u = 0; v.v = 0; pvr_prim(&v, sizeof v);
     v.x = x + size; v.u = 1;                                                       pvr_prim(&v, sizeof v);
     v.x = x;        v.y = y + size; v.u = 0; v.v = 1;                              pvr_prim(&v, sizeof v);
@@ -845,7 +845,7 @@ static int draw_fullscreen(const pvr_image *im, float z)
             u1 = (float)SCREEN_W / im->w;
             v1 = (float)SCREEN_H / im->h;
         }
-        v.argb = 0xFFFFFFFF; v.oargb = 0; v.z = z;
+        v.argb = ARGB_WHITE; v.oargb = 0; v.z = z;
         vertex(&v, PVR_CMD_VERTEX, 0, 0, 0, 0);
         vertex(&v, PVR_CMD_VERTEX, SCREEN_W, 0, u1, 0);
         vertex(&v, PVR_CMD_VERTEX, 0, SCREEN_H, 0, v1);
