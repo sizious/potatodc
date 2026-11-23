@@ -1805,7 +1805,7 @@ static void draw_browser_text(void)
     txt_clear();
     txt_line(0, 0xFFFF, "PotatoDC - VMU Emulator");
     /* path, cut on the left to fit 40 columns */
-    snprintf(line, sizeof line, "%s", !g_cwd[0] ? "Choose a device" : n > 40 ? g_cwd + n - 40 : g_cwd);
+    snprintf(line, sizeof line, "%.40s", !g_cwd[0] ? "Choose a device" : n > 40 ? g_cwd + n - 40 : g_cwd);
     txt_line(1, GREY, line);
 
     if (g_nent == 0)
