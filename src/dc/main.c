@@ -30,6 +30,9 @@
 #include <dc/sound/stream.h>
 #include <dc/maple/vmu.h>
 #include <dc/vmufs.h>
+#ifdef DEBUG
+#include <arch/gdb.h>
+#endif
 
 #include "../core/vmu.h"
 #include "platform.h"
@@ -3285,6 +3288,9 @@ int main(int argc, char **argv)
     (void)argc; (void)argv;
 
     printf("PotatoDC - VMU Emulator %s\n", potato_version());   /* first: before any other log */
+#ifdef DEBUG
+    gdb_init();                             /* make DEBUG=1: waits here for GDB (dcload, or serial at 57600) */
+#endif
     pvr_init_defaults();
     fix_sound_driver();
     snd_stream_init();

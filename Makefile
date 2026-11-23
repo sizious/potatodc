@@ -31,7 +31,8 @@
 # AUTOPLAY=1 (presses A and the D-pad like test/vmubatch.c), AUTOMENU=1
 # (opens the START menu after 5 s, then VMU: next),
 # AUTOCOPY=1 (standalone: R then A after 3 s), AUTOCOPY=2 (R only, nothing
-# written), AUTOEXIT=<seconds>, EXTRA_CFLAGS=...
+# written), AUTOEXIT=<seconds>, DEBUG=1 (debug info, and gdb_init() at
+# start-up: PotatoDC waits for GDB over dcload or serial), EXTRA_CFLAGS=...
 # Change of VMS, GINBOOT, BIOS or the defines: run "make clean" first.
 #
 # Everything the build makes goes to build/.
@@ -69,6 +70,9 @@ KOS_CFLAGS += -DAUTOOPEN
 endif
 ifdef AUTOEXIT
 KOS_CFLAGS += -DAUTOEXIT=$(AUTOEXIT)
+endif
+ifdef DEBUG
+KOS_CFLAGS += -DDEBUG -g
 endif
 
 KOS_CFLAGS += -O2 -Wall -I$(KOS_PORTS)/include $(EXTRA_CFLAGS)   # kos-ports: libpng (theme PNGs at runtime)

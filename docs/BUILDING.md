@@ -63,6 +63,11 @@ These compile-time macros automate interface interactions for batch testing and 
 | `AUTOCOPY=1` | Standalone mode: triggers trigger R then button A after 3 seconds |
 | `AUTOCOPY=2` | Standalone mode: triggers trigger R only (no flash write) |
 | `AUTOEXIT=<sec>` | Automatically terminates execution after the specified duration in seconds |
+| `DEBUG=1` | Debug info (`-g`) and `gdb_init()` at start-up, right after the version line: PotatoDC stops and waits for GDB, over dcload-ip / dcload-serial, or the serial port at 57600 bauds without dcload |
+
+Example debug session: `make clean`, then `make DEBUG=1`, start `build/potatodc.elf` with dcload's
+`dc-tool` and its `-g` option (it opens a GDB port on the PC), then connect
+`sh-elf-gdb build/potatodc.elf` to it with `target remote :2159`.
 
 Example test build:
 ```sh
