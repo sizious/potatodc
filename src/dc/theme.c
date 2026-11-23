@@ -37,9 +37,13 @@ static char     *g_credits;         /* ABOUT.TXT of the theme, or NULL */
 static int draw_fullscreen(const pvr_image *im, float z);
 
 #define FONT_PITCH   24
-#define FONT_COLS    (512 / FONT_PITCH)
+#define FONT_TEX     512    /* the FONT atlas: FONT_TEX x FONT_TEX */
+#define FONT_COLS    (FONT_TEX / FONT_PITCH)
 #define FONT_CELL    18     /* drawn as is (font_edge = font): glyph 16 + a 2 px edge */
 #define FONT_FIRST   32
+#define FONT_LAST    255
+#define FONT_GFX_FIRST 0xB0  /* graphics characters (shades, box drawing, blocks): */
+#define FONT_GFX_LAST  0xDF  /* no edge, so they still tile */
 
 /*
  * Font borders ([theme] font_edge): the white pixels of FONT are extracted
@@ -50,21 +54,33 @@ static int draw_fullscreen(const pvr_image *im, float z);
  * and left (g_font_pad). Graphical characters 0xB0-0xDF are excluded to preserve tiling.
  */
 #define FONT_PAD     3
-static uint8_t g_font_mask[512 * 512 / 8];
+/* Sega .PVR file: "PVRT" header (after an optional "GBIX" block) */
+#define PVRT_PIXFMT     8      /* PVRT_PIX_* */
+#define PVRT_DATAFMT    9      /* PVRT_DATA_* */
+#define PVRT_WIDTH      12     /* 16 bits */
+#define PVRT_HEIGHT     14     /* 16 bits */
+#define PVRT_HEADER     16     /* the pixels follow */
+#define PVRT_PIX_ARGB1555  0
+#define PVRT_PIX_RGB565    1
+#define PVRT_PIX_ARGB4444  2
+#define PVRT_DATA_TWIDDLED  1  /* square, twiddled */
+#define PVRT_DATA_RECT      9  /* rectangle, not twiddled */
+
+static uint8_t g_font_mask[FONT_TEX * FONT_TEX / 8];
 static int     g_font_mask_ok;     /* the mask is the current FONT's */
 static int     g_font_loading;     /* replace() is loading FONT */
 static int     g_font_pad;         /* 0: FONT as drawn; FONT_PAD: redrawn */
 
 static void font_mask_set(int x, int y)
 {
-    g_font_mask[(y * 512 + x) >> 3] |= (uint8_t)(1 << (x & 7));
+    g_font_mask[(y * FONT_TEX + x) >> 3] |= (uint8_t)(1 << (x & 7));
 }
 
 static int font_mask_get(int x, int y)
 {
-    if (x < 0 || y < 0 || x >= 512 || y >= 512)
+    if (x < 0 || y < 0 || x >= FONT_TEX || y >= FONT_TEX)
         return 0;
-    return g_font_mask[(y * 512 + x) >> 3] >> (x & 7) & 1;
+    return g_font_mask[(y * FONT_TEX + x) >> 3] >> (x & 7) & 1;
 }
 
 /* glyph pixel: opaque and light (the edge is dark) */
@@ -87,10 +103,10 @@ static void font_mask_from_4444(const uint8_t *p, int twiddled)
 {
     int x, y;
     memset(g_font_mask, 0, sizeof g_font_mask);
-    for (y = 0; y < 512; y++)
-        for (x = 0; x < 512; x++)
+    for (y = 0; y < FONT_TEX; y++)
+        for (x = 0; x < FONT_TEX; x++)
         {
-            unsigned i = twiddled ? twiddle((unsigned)x, (unsigned)y) : (unsigned)(y * 512 + x);
+            unsigned i = twiddled ? twiddle((unsigned)x, (unsigned)y) : (unsigned)(y * FONT_TEX + x);
             unsigned v = p[i * 2] | (p[i * 2 + 1] << 8);
             if (font_glyph_px((v >> 12) * 17, (v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17))
                 font_mask_set(x, y);
@@ -123,27 +139,27 @@ static int load_pvr(const char *path, pvr_image *img)
     p = buf;
     if (n >= 16 && !memcmp(p, "GBIX", 4))
         p += 8 + (p[4] | (p[5] << 8));
-    if (p + 16 > buf + n || memcmp(p, "PVRT", 4))
+    if (p + PVRT_HEADER > buf + n || memcmp(p, "PVRT", 4))
     {
         printf("theme: %s is not a PVR file\n", path);
         free(buf);
         return -1;
     }
-    pixfmt  = p[8];
-    datafmt = p[9];
-    img->w  = p[12] | (p[13] << 8);
-    img->h  = p[14] | (p[15] << 8);
-    p += 16;
+    pixfmt  = p[PVRT_PIXFMT];
+    datafmt = p[PVRT_DATAFMT];
+    img->w  = p[PVRT_WIDTH] | (p[PVRT_WIDTH + 1] << 8);
+    img->h  = p[PVRT_HEIGHT] | (p[PVRT_HEIGHT + 1] << 8);
+    p += PVRT_HEADER;
 
     switch (pixfmt)
     {
-        case 0:  fmt = PVR_TXRFMT_ARGB1555; break;
-        case 1:  fmt = PVR_TXRFMT_RGB565;   break;
-        case 2:  fmt = PVR_TXRFMT_ARGB4444; break;
+        case PVRT_PIX_ARGB1555: fmt = PVR_TXRFMT_ARGB1555; break;
+        case PVRT_PIX_RGB565:   fmt = PVR_TXRFMT_RGB565;   break;
+        case PVRT_PIX_ARGB4444: fmt = PVR_TXRFMT_ARGB4444; break;
         default: fmt = -1;
     }
-    if (datafmt == 1)       fmt |= PVR_TXRFMT_TWIDDLED;      /* square twiddled */
-    else if (datafmt == 9)  fmt |= PVR_TXRFMT_NONTWIDDLED;   /* rectangle */
+    if (datafmt == PVRT_DATA_TWIDDLED)   fmt |= PVR_TXRFMT_TWIDDLED;
+    else if (datafmt == PVRT_DATA_RECT)  fmt |= PVR_TXRFMT_NONTWIDDLED;
     else                    fmt = -1;
     if (fmt < 0 || p + img->w * img->h * 2 > buf + n)
     {
@@ -153,8 +169,8 @@ static int load_pvr(const char *path, pvr_image *img)
     }
 
     img->fmt = fmt;
-    if (g_font_loading && pixfmt == 2 && img->w == 512 && img->h == 512)
-        font_mask_from_4444(p, datafmt == 1);
+    if (g_font_loading && pixfmt == PVRT_PIX_ARGB4444 && img->w == FONT_TEX && img->h == FONT_TEX)
+        font_mask_from_4444(p, datafmt == PVRT_DATA_TWIDDLED);
     img->tex = pvr_mem_malloc((size_t)img->w * img->h * 2);
     if (img->tex)
         pvr_txr_load(p, img->tex, (size_t)img->w * img->h * 2);
@@ -171,7 +187,9 @@ static int load_pvr(const char *path, pvr_image *img)
    Manifest's own BKGND.PVR) lines up with its panels. */
 theme_layout g_theme;
 
-/* a key THEME.INI did not set (see play_boxes) */
+/* a key THEME.INI did not set (see play_boxes): every byte UNSET_BYTE, so a
+   whole box can be marked with memset */
+#define UNSET_BYTE 0x80
 #define UNSET ((int)0x80808080)
 
 static void layout_defaults(theme_layout *t)
@@ -208,9 +226,9 @@ static void layout_defaults(theme_layout *t)
     t->info = info;    t->copy = copy;  t->help = help;
     /* [play_description] / [play_info]: each key not given is taken from
        [description] / [info] when the INI is read */
-    memset(&t->play_desc, 0x80, sizeof t->play_desc);
-    memset(&t->play_info, 0x80, sizeof t->play_info);
-    memset(&t->credits, 0x80, sizeof t->credits);
+    memset(&t->play_desc, UNSET_BYTE, sizeof t->play_desc);   /* every key UNSET */
+    memset(&t->play_info, UNSET_BYTE, sizeof t->play_info);
+    memset(&t->credits, UNSET_BYTE, sizeof t->credits);
     t->credits_arrows_x = t->credits_arrow_up_y = t->credits_arrow_down_y = UNSET;
     t->credits_title = 1;
     t->credits_help = 1;
@@ -464,7 +482,7 @@ static int load_png(const char *path, pvr_image *img, int kind)
     h = (int)im.height;
     if (kind == KIND_BG && w == SCREEN_W && h == SCREEN_H)
         tw = 1024, th = 512;
-    else if (pow2(w) && pow2(h) && (kind != KIND_FONT || (w == 512 && h == 512)))
+    else if (pow2(w) && pow2(h) && (kind != KIND_FONT || (w == FONT_TEX && h == FONT_TEX)))
         tw = w, th = h;
     else
     {
@@ -581,23 +599,23 @@ static void font_apply_edge(void)
             return;                         /* the FONT as drawn is there */
         style = FONT_EDGE_NONE;
     }
-    tex = (uint16_t *)memalign(32, 512 * 512 * 2);
+    tex = (uint16_t *)memalign(32, FONT_TEX * FONT_TEX * 2);
     if (!tex)
         return;
-    memset(tex, 0, 512 * 512 * 2);
+    memset(tex, 0, FONT_TEX * FONT_TEX * 2);
     edge = (uint16_t)(((c >> 28) << 12) | ((c >> 20 & 15) << 8) | ((c >> 12 & 15) << 4) | (c >> 4 & 15));
-    for (idx = 0; idx < 256 - FONT_FIRST; idx++)
+    for (idx = 0; idx <= FONT_LAST - FONT_FIRST; idx++)
     {
         int cx = (idx % FONT_COLS) * FONT_PITCH, cy = (idx / FONT_COLS) * FONT_PITCH;
-        int code = idx + FONT_FIRST, plain = code >= 0xB0 && code <= 0xDF;
-        if (cy + FONT_PITCH > 512)
+        int code = idx + FONT_FIRST, plain = code >= FONT_GFX_FIRST && code <= FONT_GFX_LAST;
+        if (cy + FONT_PITCH > FONT_TEX)
             break;
         /* (x, y) in the new cell; the glyph's pixel is at (x - PAD, y - PAD) */
         for (y = 0; y < FONT_PITCH; y++)
             for (x = 0; x < FONT_PITCH; x++)
             {
                 int gx = x - FONT_PAD, gy = y - FONT_PAD, on = 0, dx, dy;
-                uint16_t *t = &tex[(cy + y) * 512 + cx + x];
+                uint16_t *t = &tex[(cy + y) * FONT_TEX + cx + x];
                 /* the old cell's glyph: inside it only (gx, gy >= 0) */
 #define GLYPH(X, Y) ((X) >= 0 && (Y) >= 0 && (X) < FONT_PITCH - FONT_PAD && (Y) < FONT_PITCH - FONT_PAD \
                      && font_mask_get(cx + (X), cy + (Y)))
@@ -621,11 +639,11 @@ static void font_apply_edge(void)
             }
     }
     pvr_mem_free(g_font.tex);
-    g_font.tex = pvr_mem_malloc(512 * 512 * 2);
+    g_font.tex = pvr_mem_malloc(FONT_TEX * FONT_TEX * 2);
     if (g_font.tex)
     {
-        pvr_txr_load(tex, g_font.tex, 512 * 512 * 2);
-        g_font.w = g_font.h = 512;
+        pvr_txr_load(tex, g_font.tex, FONT_TEX * FONT_TEX * 2);
+        g_font.w = g_font.h = FONT_TEX;
         g_font.fmt = PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED;
         g_font_pad = FONT_PAD;
     }
@@ -864,7 +882,7 @@ void theme_text(float x, float y, float size, uint32_t argb, const char *str)
     /* the cell drawn: the glyph and its edge; a redrawn atlas has the glyph
        g_font_pad px into the cell, the edge all around it */
     int span = g_font_pad ? 16 + 2 * g_font_pad : FONT_CELL;
-    float cell = span * size / 16.0f, uv = span / 512.0f, off = g_font_pad * size / 16.0f;
+    float cell = span * size / 16.0f, uv = span / (float)FONT_TEX, off = g_font_pad * size / 16.0f;
     pvr_vertex_t v;
 
     if (!g_font.tex || !s)
@@ -880,8 +898,8 @@ void theme_text(float x, float y, float size, uint32_t argb, const char *str)
         float u0, v0;
         if (*s <= FONT_FIRST)
             continue;
-        u0 = (float)((idx % FONT_COLS) * FONT_PITCH) / 512.0f;
-        v0 = (float)((idx / FONT_COLS) * FONT_PITCH) / 512.0f;
+        u0 = (float)((idx % FONT_COLS) * FONT_PITCH) / FONT_TEX;
+        v0 = (float)((idx / FONT_COLS) * FONT_PITCH) / FONT_TEX;
         vertex(&v, PVR_CMD_VERTEX, x, y, u0, v0);
         vertex(&v, PVR_CMD_VERTEX, x + cell, y, u0 + uv, v0);
         vertex(&v, PVR_CMD_VERTEX, x, y + cell, u0, v0 + uv);

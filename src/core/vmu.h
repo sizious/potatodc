@@ -25,6 +25,7 @@ typedef long           vmue_s32;
 
 #define VMUE_ROM_SIZE      0x10000
 #define VMUE_FLASH_SIZE    0x20000
+#define VMUE_FLASH_BANK    0x10000  /* flash bank 1 starts here (FPR_BANK, EXT) */
 
 /* VMU file system in flash (the layout the BIOS formats, see vmue_format_flash):
      blocks   0..199  files (a game from block 0, data files from the top down)
@@ -255,6 +256,30 @@ void    vmue_trace_exec(vmue_state *vmu, vmue_u16 pc, vmue_u8 b0, vmue_u8 b1, vm
 #endif           /* returns CPU cycles consumed */
 void    vmue_hle_clock_tick(vmue_state *vmu);
 
+/* BIOS variables in RAM bank 0 (names from the disassembly) */
+#define V_DATE_BCD       0x10   /* 7 bytes, BCD: century, year, month, day, hour, minute, second */
+#define V_YEAR_HI        0x17   /* the clock, binary: */
+#define V_YEAR_LO        0x18
+#define V_MONTH          0x19
+#define V_DAY            0x1A
+#define V_HOUR           0x1B
+#define V_MINUTE         0x1C
+#define V_SECOND         0x1D
+#define V_HALF_SECOND    0x1E   /* 1 on the second half of a second */
+#define V_LEAP_YEAR      0x1F
+#define V_IDLE_TICKS     0x33
+#define V_HALFSEC_TICKS  0x34
+#define V_SLEEP_CTL      0x35
+#define V_YEAR_DIV4_HI   0x50
+#define V_YEAR_DIV4_LO   0x51
+#define V_GAME_LAST_BLK  0x6D   /* FmWrtExGuard limit, set when the game starts */
+#define V_BATTERY_CHECK  0x6E
+#define V_BUTTONS_CUR    0x70
+#define V_BUTTONS_LAST   0x72
+#define V_FAST_TICK_OFF  0x73
+#define V_FAST_TICKS     0x74
+#define V_DATE_SET       0xFF   /* $FF once the date is set */
+
 /* SFR offsets (address - VMUE_SFR_BASE) */
 #define SFR_ACC    0x00
 #define SFR_PSW    0x01
@@ -306,5 +331,96 @@ void    vmue_hle_clock_tick(vmue_state *vmu);
 #define SFR_VRMAD2 0x65
 #define SFR_VTRBF  0x66
 #define SFR_BTCR   0x7F
+
+/* SFR bits (Sanyo LC86K87 names where the manual has one) */
+#define PCON_HALT        0x01
+
+#define IE_IE7           0x80   /* master enable */
+#define IE_IE1           0x02   /* IE0/IE1 clear: INT0 (and INT1) taken even with IE7 off */
+#define IE_IE0           0x01
+
+#define IP_INT2_T0L      0x01   /* high priority, per source */
+#define IP_INT3_BT       0x02
+#define IP_T0H           0x04
+#define IP_T1            0x08
+#define IP_SIO0          0x10
+#define IP_SIO1          0x20
+#define IP_MAPLE         0x40
+#define IP_P3            0x80
+
+#define EXT_FLASH0       0x01   /* code from flash bank 0 (else EXT_ROM: the BIOS, or flash bank 1) */
+#define EXT_ROM          0x08
+
+#define OCR_DIV6         0x80   /* cycle clock = oscillator / 6 (else / 12) */
+#define OCR_QUARTZ       0x20   /* 32768 Hz quartz */
+#define OCR_CF           0x10   /* 6 MHz CF oscillator (neither: RC, ~872 kHz) */
+
+/* T0CNT and T1CNT: the same layout */
+#define TCNT_HRUN        0x80
+#define TCNT_LRUN        0x40
+#define TCNT_LONG        0x20   /* 16-bit mode: TxH counts TxL's overflows */
+#define T1CNT_ELDT1C     0x10   /* timer 1: reload T1LC (the sound's duty) on overflow */
+#define TCNT_HOVF        0x08
+#define TCNT_HIE         0x04
+#define TCNT_LOVF        0x02
+#define TCNT_LIE         0x01
+
+#define BTCR_INT0_FAST   0x80   /* base timer int0 period short (else every 0.5 s) */
+#define BTCR_RUN         0x40
+#define BTCR_INT1_CYCLE  0x30   /* int1 period select */
+#define BTCR_INT1_FLAG   0x08
+#define BTCR_INT1_IE     0x04
+#define BTCR_INT0_FLAG   0x02
+#define BTCR_INT0_IE     0x01
+
+#define ISL_BT_CLOCK     0x30   /* base timer clock: */
+#define ISL_BT_CYCLE     0x10   /* the cycle clock (else the quartz) */
+
+#define I01CR_INT0_IE    0x01   /* I01CR: INT0 in bits 0-3, INT1 in 4-7 */
+#define I01CR_INT0_FLAG  0x02
+#define I01CR_INT0_LEVEL 0x04   /* level-triggered */
+#define I01CR_INT0_HIGH  0x08   /* on a high level */
+#define I01CR_INT1_IE    0x10
+#define I01CR_INT1_FLAG  0x20
+#define I01CR_INT1_LEVEL 0x40
+#define I01CR_INT1_HIGH  0x80
+#define I23CR_INT2_IE    0x01
+#define I23CR_INT2_FLAG  0x02
+
+#define SCON_IE          0x01   /* SCON0 / SCON1 */
+#define SCON_END         0x02   /* transfer done */
+
+#define P3INT_IE         0x01
+#define P3INT_FLAG       0x02
+#define P3INT_CONT       0x04   /* request while a button is held (else on a press) */
+#define P3_NONE          0xFF   /* the buttons are active low: none pressed */
+
+#define P7_DOCKED        0x01   /* P70: plugged into a controller */
+#define P7_BATTERY_OK    0x02   /* P71 */
+#define P1_SOUND         0x80   /* P17: the piezo */
+
+#define FPR_BANK         0x01   /* flash address bit 16 */
+#define FPR_UNLOCK       0x02   /* flash command mode: the unlock sequence */
+
+#define VSEL_INCE        0x10   /* VTRBF access increments VRMAD */
+#define VCCR_LCD_ON      0x80
+
+/* XRAM: 16-byte lines of which the first 12 are shown; bank 2 holds the
+   icons, one per byte at 1..4 (VMUE_ICON_*) */
+#define XRAM_LINE        0x10
+#define XRAM_LINE_USED   0x0C
+#define XBNK_ICONS       2
+
+/* Interrupt vectors (code addresses) */
+#define VEC_INT0         0x03
+#define VEC_INT1         0x0B
+#define VEC_INT2_T0L     0x13
+#define VEC_INT3_BT      0x1B
+#define VEC_T0H          0x23
+#define VEC_T1           0x2B
+#define VEC_SIO0         0x33
+#define VEC_SIO1         0x3B
+#define VEC_MAPLE        0x43
+#define VEC_P3           0x4B   /* the last one */
 
 #endif

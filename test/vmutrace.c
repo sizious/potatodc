@@ -15,7 +15,7 @@ static vmue_state g_vmu;
 
 static unsigned long op_count[256];
 static unsigned char pc_seen[65536];
-static unsigned long sfr_r[0x80], sfr_w[0x80];
+static unsigned long sfr_r[VMUE_SFR_COUNT], sfr_w[VMUE_SFR_COUNT];
 static unsigned char sfr_vals[0x80][256];
 static unsigned long xram_gap_r, xram_gap_w, xbnk_bad;
 static int sp_min = 255, sp_max = 0;

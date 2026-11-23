@@ -106,16 +106,16 @@ int main(void)
 
     /* TIMER_EX: half-second tick, PSW kept, counters */
     vmue_set_date(&vmu, 1999, 12, 31, 23, 59, 59);
-    vmu.ram[0][0x1E] = 1;
+    vmu.ram[0][V_HALF_SECOND] = 1;
     vmu.sfr[SFR_BTCR] |= 0x02;
     {
         vmue_u8 psw = vmu.sfr[SFR_PSW];
-        vmue_u8 idle = vmu.ram[0][0x33];
+        vmue_u8 idle = vmu.ram[0][V_IDLE_TICKS];
         call(VMUE_BIOS_TIMER_EX, 0, 0, 0);
         CHECK(vmu.sfr[SFR_PSW] == psw && vmu.pc == 0x139, "TIMER_EX keeps PSW, returns to $0139");
-        CHECK(vmu.ram[0][0x18] == (2000 & 0xFF) && vmu.ram[0][0x19] == 1 && vmu.ram[0][0x1A] == 1, "new year 2000");
-        CHECK(vmu.ram[0][0x1F] == 1 && vmu.ram[0][0x51] == (500 & 0xFF), "2000 is leap, year/4 = 500");
-        CHECK(vmu.ram[0][0x33] == (vmue_u8)(idle + 1), "IdleTicks counted");
+        CHECK(vmu.ram[0][V_YEAR_LO] == (2000 & 0xFF) && vmu.ram[0][V_MONTH] == 1 && vmu.ram[0][V_DAY] == 1, "new year 2000");
+        CHECK(vmu.ram[0][V_LEAP_YEAR] == 1 && vmu.ram[0][V_YEAR_DIV4_LO] == (500 & 0xFF), "2000 is leap, year/4 = 500");
+        CHECK(vmu.ram[0][V_IDLE_TICKS] == (vmue_u8)(idle + 1), "IdleTicks counted");
         CHECK((vmu.sfr[SFR_BTCR] & 0x02) == 0, "base timer int0 flag cleared");
     }
 

@@ -18,6 +18,21 @@
 #define PSW_AC     0x40
 #define PSW_OV     0x04
 #define PSW_RAMBK0 0x02
+#define PSW_IRBK   0x18     /* the indirect registers' bank */
+
+#define OSC_CF_HZ  6000000L /* the oscillators (OCR) */
+#define OSC_RC_HZ  872000L
+#define WRAM_MASK  0x1FF    /* VRMAD: 9 bits */
+#define BT_MASK    0x3FFF   /* the base timer's counter: 14 bits */
+
+/* Flash programming: the unlock sequence written with STF in FPR_UNLOCK
+   mode, then one page of STF writes */
+#define FLASH_CMD_ADDR1  0x5555
+#define FLASH_CMD_ADDR2  0x2AAA
+#define FLASH_CMD1       0xAA
+#define FLASH_CMD2       0x55
+#define FLASH_CMD_WRITE  0xA0
+#define FLASH_PAGE       128
 
 #define NO_INT     0xFFFF
 
@@ -82,8 +97,8 @@ static void build_tables(void)
 
 static int ext_to_bank(vmue_u8 ext)
 {
-    if (ext & 0x01) return VMUE_BANK_FLASH0;
-    if (ext & 0x08) return VMUE_BANK_ROM;
+    if (ext & EXT_FLASH0) return VMUE_BANK_FLASH0;
+    if (ext & EXT_ROM)    return VMUE_BANK_ROM;
     return VMUE_BANK_FLASH1;
 }
 
@@ -92,7 +107,7 @@ static const vmue_u8 *code_bank(const vmue_state *vmu)
     switch (vmu->bank)
     {
     case VMUE_BANK_FLASH0: return vmu->flash;
-    case VMUE_BANK_FLASH1: return vmu->flash + 0x10000;
+    case VMUE_BANK_FLASH1: return vmu->flash + VMUE_FLASH_BANK;
     default:              return vmu->rom;
     }
 }
@@ -100,11 +115,11 @@ static const vmue_u8 *code_bank(const vmue_state *vmu)
 vmue_u32 vmue_cpu_hz(const vmue_state *vmu)
 {
     vmue_u8  ocr = vmu->sfr[SFR_OCR];
-    vmue_u32 div = (ocr & 0x80) ? 6 : 12;
+    vmue_u32 div = (ocr & OCR_DIV6) ? 6 : 12;
     vmue_u32 osc;
-    if (ocr & 0x10)       osc = 6000000L;   /* CF */
-    else if (ocr & 0x20)  osc = 32768L;     /* quartz */
-    else                  osc = 872000L;    /* RC */
+    if (ocr & OCR_CF)           osc = OSC_CF_HZ;
+    else if (ocr & OCR_QUARTZ)  osc = VMUE_QUARTZ_HZ;
+    else                        osc = OSC_RC_HZ;
     return osc / div;
 }
 
@@ -185,9 +200,9 @@ static vmue_u8 sfr_read(vmue_state *vmu, vmue_u8 a)
     {
         vmue_u16 addr = (vmue_u16)(((vmu->sfr[SFR_VRMAD2] & 1) << 8) | vmu->sfr[SFR_VRMAD1]);
         vmue_u8  v = vmu->wram[addr];
-        if (vmu->sfr[SFR_VSEL] & 0x10)
+        if (vmu->sfr[SFR_VSEL] & VSEL_INCE)
         {
-            addr = (vmue_u16)((addr + 1) & 0x1FF);
+            addr = (vmue_u16)((addr + 1) & WRAM_MASK);
             vmu->sfr[SFR_VRMAD1] = (vmue_u8)addr;
             vmu->sfr[SFR_VRMAD2] = (vmue_u8)(addr >> 8);
         }
@@ -206,9 +221,9 @@ static void sfr_write(vmue_state *vmu, vmue_u8 a, vmue_u8 v)
         {
             vmue_u16 addr = (vmue_u16)(((vmu->sfr[SFR_VRMAD2] & 1) << 8) | vmu->sfr[SFR_VRMAD1]);
             vmu->wram[addr] = v;
-            if (vmu->sfr[SFR_VSEL] & 0x10)
+            if (vmu->sfr[SFR_VSEL] & VSEL_INCE)
             {
-                addr = (vmue_u16)((addr + 1) & 0x1FF);
+                addr = (vmue_u16)((addr + 1) & WRAM_MASK);
                 vmu->sfr[SFR_VRMAD1] = (vmue_u8)addr;
                 vmu->sfr[SFR_VRMAD2] = (vmue_u8)(addr >> 8);
             }
@@ -217,18 +232,18 @@ static void sfr_write(vmue_state *vmu, vmue_u8 a, vmue_u8 v)
 
     case SFR_T1L:   /* user writes set the reload value */
         vmu->t1lr = v;
-        if (!(vmu->sfr[SFR_T1CNT] & 0x40))
+        if (!(vmu->sfr[SFR_T1CNT] & TCNT_LRUN))
             vmu->sfr[SFR_T1L] = v;
         return;
 
     case SFR_T1H:
         vmu->t1hr = v;
-        if (!(vmu->sfr[SFR_T1CNT] & 0x80))
+        if (!(vmu->sfr[SFR_T1CNT] & TCNT_HRUN))
             vmu->sfr[SFR_T1H] = v;
         return;
 
     case SFR_BTCR:
-        if (!(v & 0x40))
+        if (!(v & BTCR_RUN))
             vmu->base_timer = 0;
         break;
 
@@ -239,21 +254,21 @@ static void sfr_write(vmue_state *vmu, vmue_u8 a, vmue_u8 v)
         break;
 
     case SFR_T0CNT:
-        if (!(old & 0xC0) && (v & 0xC0))
+        if (!(old & (TCNT_HRUN | TCNT_LRUN)) && (v & (TCNT_HRUN | TCNT_LRUN)))
             vmu->t0_scale = vmu->sfr[SFR_T0PRR];
-        if ((old ^ v) & 0x40)
+        if ((old ^ v) & TCNT_LRUN)
             vmu->sfr[SFR_T0L] = vmu->sfr[SFR_T0LR];
-        if ((old ^ v) & 0x80)
+        if ((old ^ v) & TCNT_HRUN)
             vmu->sfr[SFR_T0H] = vmu->sfr[SFR_T0HR];
         break;
 
     case SFR_T1CNT:
-        if ((old ^ v) & 0x40)
+        if ((old ^ v) & TCNT_LRUN)
         {
             vmu->sfr[SFR_T1L] = vmu->t1lr;
             vmu->audio_compare = vmu->sfr[SFR_T1LC];
         }
-        if ((old ^ v) & 0x80)
+        if ((old ^ v) & TCNT_HRUN)
             vmu->sfr[SFR_T1H] = vmu->t1hr;
         break;
 
@@ -283,7 +298,7 @@ vmue_u8 vmue_mem_read(vmue_state *vmu, vmue_u16 addr)
     {
     case 0:
     case 1:
-        if ((addr & 0xF) >= 0xC)
+        if ((addr & (XRAM_LINE - 1)) >= XRAM_LINE_USED)
             return 0xFF;
         return vmu->xram[vmu->sfr[SFR_XBNK]][addr];
     case 2:
@@ -317,7 +332,7 @@ void vmue_mem_write(vmue_state *vmu, vmue_u16 addr, vmue_u8 value)
     {
     case 0:
     case 1:
-        if ((addr & 0xF) < 0xC)
+        if ((addr & (XRAM_LINE - 1)) < XRAM_LINE_USED)
             vmu->xram[vmu->sfr[SFR_XBNK]][addr] = value;
         return;
     case 2:
@@ -345,7 +360,7 @@ static vmue_u8 pop(vmue_state *vmu)
 /* Address held in indirect register Rj (VMD-44). */
 static vmue_u16 ri_addr(vmue_state *vmu, int j)
 {
-    vmue_u16 reg = (vmue_u16)(((vmu->sfr[SFR_PSW] & 0x18) >> 1) | j);
+    vmue_u16 reg = (vmue_u16)(((vmu->sfr[SFR_PSW] & PSW_IRBK) >> 1) | j);
     return (vmue_u16)(((j & 2) ? VMUE_SFR_BASE : 0) | vmue_mem_read(vmu, reg));   /* R2/R3: SFRs and XRAM */
 }
 
@@ -361,21 +376,27 @@ static vmue_u16 find_interrupt(const vmue_state *vmu, int high_only)
     vmue_u8 bt = vmu->sfr[SFR_BTCR];
     vmue_u8 i23 = vmu->sfr[SFR_I23CR];
 
-    if ((!high_only || (ip & 0x01)) && ((t0 & 0x03) == 0x03 || (i23 & 0x03) == 0x03))
-        return 0x13;
-    if ((!high_only || (ip & 0x02)) && ((bt & 0x03) == 0x03 || (bt & 0x0C) == 0x0C))
-        return 0x1B;
-    if ((!high_only || (ip & 0x04)) && (t0 & 0x0C) == 0x0C)
-        return 0x23;
-    if ((!high_only || (ip & 0x08)) && ((t1 & 0x03) == 0x03 || (t1 & 0x0C) == 0x0C))
-        return 0x2B;
-    if ((!high_only || (ip & 0x10)) && (vmu->sfr[SFR_SCON0] & 0x03) == 0x03)
-        return 0x33;
-    if ((!high_only || (ip & 0x20)) && (vmu->sfr[SFR_SCON1] & 0x03) == 0x03)
-        return 0x3B;
-    /* Maple (0x43) is never raised: no Maple bus. */
-    if ((!high_only || (ip & 0x80)) && (vmu->sfr[SFR_P3INT] & 0x03) == 0x03)
-        return 0x4B;
+    /* each source: requested when both its enable and its flag are set */
+    const vmue_u8 tl = TCNT_LIE | TCNT_LOVF, th = TCNT_HIE | TCNT_HOVF;
+    const vmue_u8 bt0 = BTCR_INT0_IE | BTCR_INT0_FLAG, bt1 = BTCR_INT1_IE | BTCR_INT1_FLAG;
+    const vmue_u8 i2 = I23CR_INT2_IE | I23CR_INT2_FLAG, sc = SCON_IE | SCON_END;
+    const vmue_u8 p3 = P3INT_IE | P3INT_FLAG;
+
+    if ((!high_only || (ip & IP_INT2_T0L)) && ((t0 & tl) == tl || (i23 & i2) == i2))
+        return VEC_INT2_T0L;
+    if ((!high_only || (ip & IP_INT3_BT)) && ((bt & bt0) == bt0 || (bt & bt1) == bt1))
+        return VEC_INT3_BT;
+    if ((!high_only || (ip & IP_T0H)) && (t0 & th) == th)
+        return VEC_T0H;
+    if ((!high_only || (ip & IP_T1)) && ((t1 & tl) == tl || (t1 & th) == th))
+        return VEC_T1;
+    if ((!high_only || (ip & IP_SIO0)) && (vmu->sfr[SFR_SCON0] & sc) == sc)
+        return VEC_SIO0;
+    if ((!high_only || (ip & IP_SIO1)) && (vmu->sfr[SFR_SCON1] & sc) == sc)
+        return VEC_SIO1;
+    /* Maple (VEC_MAPLE) is never raised: no Maple bus. */
+    if ((!high_only || (ip & IP_P3)) && (vmu->sfr[SFR_P3INT] & p3) == p3)
+        return VEC_P3;
     return NO_INT;
 }
 
@@ -386,11 +407,11 @@ static vmue_u16 check_interrupt(const vmue_state *vmu)
     vmue_u16 v;
 
     /* Highest-priority sources are taken even with the master enable off. */
-    if (!(ie & 0x01) && (i01 & 0x03) == 0x03)
-        return 0x03;
-    if (!(ie & 0x03) && (i01 & 0x30) == 0x30)
-        return 0x0B;
-    if (!(ie & 0x80))
+    if (!(ie & IE_IE0) && (i01 & (I01CR_INT0_IE | I01CR_INT0_FLAG)) == (I01CR_INT0_IE | I01CR_INT0_FLAG))
+        return VEC_INT0;
+    if (!(ie & (IE_IE0 | IE_IE1)) && (i01 & (I01CR_INT1_IE | I01CR_INT1_FLAG)) == (I01CR_INT1_IE | I01CR_INT1_FLAG))
+        return VEC_INT1;
+    if (!(ie & IE_IE7))
         return NO_INT;
 
     v = find_interrupt(vmu, 1);
@@ -405,14 +426,17 @@ static void request_level_interrupts(vmue_state *vmu)
     vmue_u8 p7 = vmu->sfr[SFR_P7];
     vmue_u8 p3int = vmu->sfr[SFR_P3INT];
 
-    if ((i01 & 0x01) && (i01 & 0x04) && (((p7 & 0x01) != 0) == ((i01 & 0x08) != 0)))
-        i01 |= 0x02;
-    if ((i01 & 0x10) && (i01 & 0x40) && (((p7 & 0x02) != 0) == ((i01 & 0x80) != 0)))
-        i01 |= 0x20;
+    /* INT0 / INT1 on P70 / P71's level, P3 while a button is held */
+    if ((i01 & I01CR_INT0_IE) && (i01 & I01CR_INT0_LEVEL)
+        && (((p7 & P7_DOCKED) != 0) == ((i01 & I01CR_INT0_HIGH) != 0)))
+        i01 |= I01CR_INT0_FLAG;
+    if ((i01 & I01CR_INT1_IE) && (i01 & I01CR_INT1_LEVEL)
+        && (((p7 & P7_BATTERY_OK) != 0) == ((i01 & I01CR_INT1_HIGH) != 0)))
+        i01 |= I01CR_INT1_FLAG;
     vmu->sfr[SFR_I01CR] = i01;
 
-    if ((p3int & 0x01) && (p3int & 0x04) && vmu->sfr[SFR_P3] != 0xFF)
-        vmu->sfr[SFR_P3INT] = (vmue_u8)(p3int | 0x02);
+    if ((p3int & P3INT_IE) && (p3int & P3INT_CONT) && vmu->sfr[SFR_P3] != P3_NONE)
+        vmu->sfr[SFR_P3INT] = (vmue_u8)(p3int | P3INT_FLAG);
 }
 
 static int service_interrupt(vmue_state *vmu, vmue_u16 vector)
@@ -427,7 +451,7 @@ static int service_interrupt(vmue_state *vmu, vmue_u16 vector)
 
     vmu->int_count++;
     /* Leaving HALT goes through the PCON write path, like DreamPotato. */
-    sfr_write(vmu, SFR_PCON, (vmue_u8)(vmu->sfr[SFR_PCON] & ~0x01));
+    sfr_write(vmu, SFR_PCON, (vmue_u8)(vmu->sfr[SFR_PCON] & ~PCON_HALT));
     push(vmu, (vmue_u8)vmu->pc);
     push(vmu, (vmue_u8)(vmu->pc >> 8));
     vmu->pc = vector;
@@ -450,7 +474,7 @@ static void tick_timer0(vmue_state *vmu, vmue_u32 cycles)
     vmue_u32 ticks = 0, i;
     vmue_u8  t0l, t0h;
 
-    if (!(t0cnt & 0xC0))
+    if (!(t0cnt & (TCNT_HRUN | TCNT_LRUN)))
         return;
 
     for (i = 0; i < cycles; i++)
@@ -470,26 +494,26 @@ static void tick_timer0(vmue_state *vmu, vmue_u32 cycles)
     for (i = 0; i < ticks; i++)
     {
         int low_ovf = 0;
-        if (t0cnt & 0x40)
+        if (t0cnt & TCNT_LRUN)
         {
             t0l++;
             if (t0l == 0)
             {
                 low_ovf = 1;
                 t0l = vmu->sfr[SFR_T0LR];
-                if (!(t0cnt & 0x20))
-                    t0cnt |= 0x02;
+                if (!(t0cnt & TCNT_LONG))
+                    t0cnt |= TCNT_LOVF;
             }
         }
-        if (t0cnt & 0x80)
+        if (t0cnt & TCNT_HRUN)
         {
-            if (!(t0cnt & 0x20) || low_ovf)
+            if (!(t0cnt & TCNT_LONG) || low_ovf)
             {
                 t0h++;
                 if (t0h == 0)
                 {
                     t0h = vmu->sfr[SFR_T0HR];
-                    t0cnt |= 0x08;
+                    t0cnt |= TCNT_HOVF;
                 }
             }
         }
@@ -503,9 +527,9 @@ static void tick_timer1(vmue_state *vmu, vmue_u32 cycles)
 {
     vmue_u8  t1cnt = vmu->sfr[SFR_T1CNT];
     vmue_u32 n = cycles, hz = vmue_cpu_hz(vmu), i;
-    int     lrun = (t1cnt & 0x40) != 0;
-    int     hrun = (t1cnt & 0x80) != 0;
-    int     lng = (t1cnt & 0x20) != 0;
+    int     lrun = (t1cnt & TCNT_LRUN) != 0;
+    int     hrun = (t1cnt & TCNT_HRUN) != 0;
+    int     lng = (t1cnt & TCNT_LONG) != 0;
     vmue_u8  t1l, t1h;
 
     if (!lrun && !hrun)
@@ -531,8 +555,8 @@ static void tick_timer1(vmue_state *vmu, vmue_u32 cycles)
         int pulse = t1l >= vmu->audio_compare;
         int low_ovf = 0;
 
-        if (pulse) vmu->sfr[SFR_P1] |= 0x80;
-        else       vmu->sfr[SFR_P1] &= 0x7F;
+        if (pulse) vmu->sfr[SFR_P1] |= P1_SOUND;
+        else       vmu->sfr[SFR_P1] &= (vmue_u8)~P1_SOUND;
         /* Only the 8-bit modes drive the piezo. Programs that cascade T1 as a
          * 16-bit counter (PNA uses it to pace frames) would otherwise buzz at
          * T1L's overflow rate; the DreamPotato behaviour did exactly that. */
@@ -544,9 +568,9 @@ static void tick_timer1(vmue_state *vmu, vmue_u32 cycles)
             if (t1l == 0)
             {
                 t1l = vmu->t1lr;
-                if (t1cnt & 0x10)
+                if (t1cnt & T1CNT_ELDT1C)
                     vmu->audio_compare = vmu->sfr[SFR_T1LC];
-                t1cnt |= 0x02;
+                t1cnt |= TCNT_LOVF;
                 low_ovf = 1;
             }
         }
@@ -556,7 +580,7 @@ static void tick_timer1(vmue_state *vmu, vmue_u32 cycles)
             if (t1h == 0)
             {
                 t1h = vmu->t1hr;
-                t1cnt |= 0x08;
+                t1cnt |= TCNT_HOVF;
             }
         }
     }
@@ -575,14 +599,14 @@ static void tick_cpu_timers(vmue_state *vmu, vmue_u32 cycles)
 static vmue_u32 cycles_to_quartz(vmue_state *vmu, vmue_u32 cycles)
 {
     vmue_u8  ocr = vmu->sfr[SFR_OCR];
-    vmue_u32 div = (ocr & 0x80) ? 6 : 12;
+    vmue_u32 div = (ocr & OCR_DIV6) ? 6 : 12;
     vmue_u32 osc, q = 0;
 
-    if (!(ocr & 0x10) && (ocr & 0x20))
+    if (!(ocr & OCR_CF) && (ocr & OCR_QUARTZ))
         return cycles * div;            /* running from quartz: exact */
 
-    osc = (ocr & 0x10) ? 6000000L : 872000L;
-    vmu->osc_phase += cycles * 32768L * div;
+    osc = (ocr & OCR_CF) ? OSC_CF_HZ : OSC_RC_HZ;
+    vmu->osc_phase += cycles * VMUE_QUARTZ_HZ * div;
     if (vmu->osc_phase >= osc * 4)
     {
         q = vmu->osc_phase / osc;
@@ -603,27 +627,27 @@ static void tick_base_timer(vmue_state *vmu, vmue_u32 quartz, vmue_u32 cycles)
 {
     vmue_u8  btcr = vmu->sfr[SFR_BTCR];
     vmue_u8  isl = vmu->sfr[SFR_ISL];
-    vmue_u32 elapsed = ((isl & 0x30) == 0x10) ? cycles : quartz;   /* cycle clock or quartz */
+    vmue_u32 elapsed = ((isl & ISL_BT_CLOCK) == ISL_BT_CYCLE) ? cycles : quartz;
     vmue_u32 cur = vmu->base_timer, nxt, r1, r0;
 
     if (elapsed == 0)
         return;
 
     nxt = cur + elapsed;
-    switch (btcr & 0x30)
+    switch (btcr & BTCR_INT1_CYCLE)     /* periods, in counts */
     {
     case 0x00: r1 = 0x20; break;
     case 0x10: r1 = 0x80; break;
-    case 0x20: r1 = (btcr & 0x80) ? 0x800 : 0x200; break;
+    case 0x20: r1 = (btcr & BTCR_INT0_FAST) ? 0x800 : 0x200; break;
     default:   r1 = 0x800; break;
     }
-    r0 = (btcr & 0x80) ? 0x40 : 0x4000;
+    r0 = (btcr & BTCR_INT0_FAST) ? 0x40 : 0x4000;
 
-    if (cur / r1 < nxt / r1) btcr |= 0x08;
-    if (cur / r0 < nxt / r0) btcr |= 0x02;
+    if (cur / r1 < nxt / r1) btcr |= BTCR_INT1_FLAG;
+    if (cur / r0 < nxt / r0) btcr |= BTCR_INT0_FLAG;
 
-    vmu->base_timer = (vmue_u16)(nxt & 0x3FFF);
-    if (!(btcr & 0x40))
+    vmu->base_timer = (vmue_u16)(nxt & BT_MASK);
+    if (!(btcr & BTCR_RUN))
         vmu->base_timer = 0;
     vmu->sfr[SFR_BTCR] = btcr;
 }
@@ -666,21 +690,21 @@ static void stf(vmue_state *vmu)
     vmue_u16 a16 = (vmue_u16)(vmu->sfr[SFR_TRL] | (vmu->sfr[SFR_TRH] << 8));
     vmue_u8  v = ACC;
 
-    if (vmu->sfr[SFR_FPR] & 0x02)
+    if (vmu->sfr[SFR_FPR] & FPR_UNLOCK)
     {
-        if (vmu->flash_seq == 0 && a16 == 0x5555 && v == 0xAA)      vmu->flash_seq = 1;
-        else if (vmu->flash_seq == 1 && a16 == 0x2AAA && v == 0x55) vmu->flash_seq = 2;
-        else if (vmu->flash_seq == 2 && a16 == 0x5555 && v == 0xA0) vmu->flash_seq = 3;
+        if (vmu->flash_seq == 0 && a16 == FLASH_CMD_ADDR1 && v == FLASH_CMD1)           vmu->flash_seq = 1;
+        else if (vmu->flash_seq == 1 && a16 == FLASH_CMD_ADDR2 && v == FLASH_CMD2)      vmu->flash_seq = 2;
+        else if (vmu->flash_seq == 2 && a16 == FLASH_CMD_ADDR1 && v == FLASH_CMD_WRITE) vmu->flash_seq = 3;
         else                                                        vmu->flash_seq = 0;
         return;
     }
     if (vmu->flash_seq >= 3)
     {
-        vmue_u32 a17 = a16 | ((vmu->sfr[SFR_FPR] & 0x01) ? 0x10000L : 0);
+        vmue_u32 a17 = a16 | ((vmu->sfr[SFR_FPR] & FPR_BANK) ? (vmue_u32)VMUE_FLASH_BANK : 0);
         vmu->flash[a17] = v;
         vmu->flash_writes++;
         vmu->flash_seq++;
-        if (vmu->flash_seq == 3 + 128)
+        if (vmu->flash_seq == 3 + FLASH_PAGE)
             vmu->flash_seq = 0;
     }
 }
@@ -816,7 +840,7 @@ static void execute(vmue_state *vmu, const vmue_u8 *code)
     case 0x50:                                                                       /* LDF */
         {
             vmue_u32 a17 = (vmue_u32)(vmu->sfr[SFR_TRL] | (vmu->sfr[SFR_TRH] << 8))
-                        | ((vmu->sfr[SFR_FPR] & 0x01) ? 0x10000L : 0);
+                        | ((vmu->sfr[SFR_FPR] & FPR_BANK) ? (vmue_u32)VMUE_FLASH_BANK : 0);
             ACC = vmu->flash[a17];
         }
         vmu->pc = (vmue_u16)(pc + 1);
@@ -1053,9 +1077,9 @@ vmue_u32 vmue_step(vmue_state *vmu)
     else
     {
         vector = check_interrupt(vmu);
-        if (vmu->sfr[SFR_PCON] & 0x01)
+        if (vmu->sfr[SFR_PCON] & PCON_HALT)
         {
-            cycles = 1;                         /* HALT */
+            cycles = 1;
             tick_cpu_timers(vmu, 1);
         }
         else
@@ -1119,11 +1143,11 @@ void vmue_reset(vmue_state *vmu)
 
     /* Power-on SFR values, as DreamPotato sets them so it can run without a BIOS. */
     sfr_write(vmu, SFR_IE, 0x80);
-    sfr_write(vmu, SFR_EXT, 0x08);                  /* ROM */
+    sfr_write(vmu, SFR_EXT, EXT_ROM);
     sfr_write(vmu, SFR_P1FCR, 0xBF);
     sfr_write(vmu, SFR_P3INT, 0xFD);
     sfr_write(vmu, SFR_P3, 0xFF);
-    sfr_write(vmu, SFR_P7, 0x02);                   /* battery OK, not docked */
+    sfr_write(vmu, SFR_P7, P7_BATTERY_OK);          /* not docked */
     sfr_write(vmu, SFR_ISL, 0xC0);
     sfr_write(vmu, SFR_VSEL, 0xFC);
     sfr_write(vmu, SFR_BTCR, 0x41);
@@ -1184,8 +1208,8 @@ static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
 
     /* BIOS variables in RAM bank 0 that GameModeLaunch / FindGame set: the
        write guard of FM_WRT_EX reads GameLastBlock, BaseTimerIsr BatteryCheck. */
-    vmu->ram[0][0x6D] = (vmue_u8)(blocks ? blocks - 1 : 0);   /* GameLastBlock */
-    vmu->ram[0][0x6E] = 0x00;                                 /* BatteryCheck */
+    vmu->ram[0][V_GAME_LAST_BLK] = (vmue_u8)(blocks ? blocks - 1 : 0);
+    vmu->ram[0][V_BATTERY_CHECK] = 0x00;
 
     sfr_write(vmu, SFR_SP, 0x7F);
     vmu->sfr[SFR_PSW] |= PSW_RAMBK0;                /* application RAM bank */
@@ -1285,25 +1309,25 @@ void vmue_set_date(vmue_state *vmu, int year, int month, int day, int hour, int 
 {
     vmue_u8 *r = vmu->ram[0];
     int leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    r[0x10] = bcd(year / 100 % 100);
-    r[0x11] = bcd(year % 100);
-    r[0x12] = bcd(month);
-    r[0x13] = bcd(day);
-    r[0x14] = bcd(hour);
-    r[0x15] = bcd(minute);
-    r[0x16] = bcd(second);
-    r[0x17] = (vmue_u8)(year >> 8);
-    r[0x18] = (vmue_u8)year;
-    r[0x19] = (vmue_u8)month;
-    r[0x1A] = (vmue_u8)day;
-    r[0x1B] = (vmue_u8)hour;
-    r[0x1C] = (vmue_u8)minute;
-    r[0x1D] = (vmue_u8)second;
-    r[0x1E] = 0;
-    r[0x1F] = (vmue_u8)leap;
-    r[0x50] = (vmue_u8)((year / 4) >> 8);           /* YearDiv4Hi/Lo (UpdateLeapYear) */
-    r[0x51] = (vmue_u8)(year / 4);
-    r[0xFF] = 0xFF;                                 /* date is set */
+    r[V_DATE_BCD + 0] = bcd(year / 100 % 100);
+    r[V_DATE_BCD + 1] = bcd(year % 100);
+    r[V_DATE_BCD + 2] = bcd(month);
+    r[V_DATE_BCD + 3] = bcd(day);
+    r[V_DATE_BCD + 4] = bcd(hour);
+    r[V_DATE_BCD + 5] = bcd(minute);
+    r[V_DATE_BCD + 6] = bcd(second);
+    r[V_YEAR_HI] = (vmue_u8)(year >> 8);
+    r[V_YEAR_LO] = (vmue_u8)year;
+    r[V_MONTH] = (vmue_u8)month;
+    r[V_DAY] = (vmue_u8)day;
+    r[V_HOUR] = (vmue_u8)hour;
+    r[V_MINUTE] = (vmue_u8)minute;
+    r[V_SECOND] = (vmue_u8)second;
+    r[V_HALF_SECOND] = 0;
+    r[V_LEAP_YEAR] = (vmue_u8)leap;
+    r[V_YEAR_DIV4_HI] = (vmue_u8)((year / 4) >> 8);  /* UpdateLeapYear */
+    r[V_YEAR_DIV4_LO] = (vmue_u8)(year / 4);
+    r[V_DATE_SET] = 0xFF;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1315,11 +1339,11 @@ void vmue_set_buttons(vmue_state *vmu, vmue_u8 pressed)
     vmue_u8 raw = (vmue_u8)~pressed;
     vmue_u8 p3int = vmu->sfr[SFR_P3INT];
     vmu->buttons = pressed;
-    if (p3int & 0x01)
+    if (p3int & P3INT_IE)
     {
         vmue_u8 old = vmu->sfr[SFR_P3];
-        if (!(p3int & 0x04) && (old & raw) != old)
-            p3int |= 0x02;                          /* a button went down */
+        if (!(p3int & P3INT_CONT) && (old & raw) != old)
+            p3int |= P3INT_FLAG;                    /* a button went down */
         vmu->sfr[SFR_P3INT] = p3int;
     }
     vmu->sfr[SFR_P3] = raw;
@@ -1328,22 +1352,23 @@ void vmue_set_buttons(vmue_state *vmu, vmue_u8 pressed)
 void vmue_get_lcd(const vmue_state *vmu, vmue_u8 out[VMUE_LCD_BYTES])
 {
     int b, left, right, i = 0;
-    if (!(vmu->sfr[SFR_VCCR] & 0x80))
+    if (!(vmu->sfr[SFR_VCCR] & VCCR_LCD_ON))
     {
         for (i = 0; i < VMUE_LCD_BYTES; i++)
             out[i] = 0;
         return;
     }
     for (b = 0; b < 2; b++)
-        for (left = 0; left < 0x80; left += 0x10)
-            for (right = 0; right < 0xC; right++)
+        for (left = 0; left < VMUE_XRAM_SIZE; left += XRAM_LINE)
+            for (right = 0; right < XRAM_LINE_USED; right++)
                 out[i++] = vmu->xram[b][left | right];
 }
 
 vmue_u8 vmue_get_icons(const vmue_state *vmu)
 {
-    if (!(vmu->sfr[SFR_VCCR] & 0x80))
+    const vmue_u8 *ic = vmu->xram[XBNK_ICONS];
+    if (!(vmu->sfr[SFR_VCCR] & VCCR_LCD_ON))
         return 0;
-    return (vmue_u8)((vmu->xram[2][1] & VMUE_ICON_FILE) | (vmu->xram[2][2] & VMUE_ICON_GAME)
-                  | (vmu->xram[2][3] & VMUE_ICON_CLOCK) | (vmu->xram[2][4] & VMUE_ICON_FLASH));
+    return (vmue_u8)((ic[1] & VMUE_ICON_FILE) | (ic[2] & VMUE_ICON_GAME)
+                  | (ic[3] & VMUE_ICON_CLOCK) | (ic[4] & VMUE_ICON_FLASH));
 }

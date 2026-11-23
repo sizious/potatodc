@@ -148,6 +148,13 @@ static uint8_t   *g_vms_data;
 #define LOAD_FILE_MAX  (2 * VMUE_FLASH_SIZE)   /* the largest file read (a whole .VMU is 128 KB) */
 #define VMS_DESC       0x10    /* VMS header: the long description (shown in the file list) */
 #define VMS_DESC_LEN   32
+/* VMI file (the VMS's companion: its description and VMU file entry) */
+#define VMI_DESC       0x04    /* VMS_DESC_LEN characters: the description */
+#define VMI_FILENAME   0x58    /* VMU_FILENAME_SIZE characters: the VMU file name */
+#define VMI_MODE       0x64    /* 16 bits: VMI_MODE_* */
+#define VMI_SIZE       0x6C    /* a complete VMI */
+#define VMI_MODE_NOCOPY  0x01  /* copy protected */
+#define VMI_MODE_GAME    0x02  /* a game (else a data file) */
 #define BIOS_MAX    10
 static struct { uint8_t *data; char from[64]; char ver[40]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
@@ -281,8 +288,8 @@ static void vmi_path_of(const char *vms, char *out, size_t size)
         out[len - 1] = (out[len - 1] == 's') ? 'i' : 'I';
 }
 
-/* Description from the VMI (offset 4, 32 bytes); for a DCI, the VMS
-   header's Dreamcast description (header + $10, 32 bytes); else the name. */
+/* Description from the VMI (VMI_DESC); for a DCI, the VMS header's
+   Dreamcast description (header + VMS_DESC); else the name. */
 static void read_description(vms_file *vf)
 {
     char vmi[256];
@@ -296,22 +303,22 @@ static void read_description(vms_file *vf)
         n = load_program(vf->path, &data, &info);
         if (n >= (long)info.header_block * VMUE_BLOCK_SIZE + VMS_DESC + VMS_DESC_LEN)
             memcpy(vf->desc, data + info.header_block * VMUE_BLOCK_SIZE + VMS_DESC, VMS_DESC_LEN);
-        n = 0x24;                           /* desc is filled: clean it below */
+        n = VMI_DESC + VMS_DESC_LEN;        /* desc is filled: clean it below */
     }
     else
     {
         vmi_path_of(vf->path, vmi, sizeof vmi);
         n = load_file(vmi, &data);
-        if (n >= 0x24)
-            memcpy(vf->desc, data + 4, 32);
+        if (n >= VMI_DESC + VMS_DESC_LEN)
+            memcpy(vf->desc, data + VMI_DESC, VMS_DESC_LEN);
     }
-    if (n >= 0x24)
+    if (n >= VMI_DESC + VMS_DESC_LEN)
     {
-        vf->desc[32] = 0;
-        for (i = 0; i < 32; i++)
+        vf->desc[VMS_DESC_LEN] = 0;
+        for (i = 0; i < VMS_DESC_LEN; i++)
             if (vf->desc[i] && (vf->desc[i] < 32 || vf->desc[i] > 126))
                 vf->desc[i] = ' ';
-        for (i = 31; i >= 0 && (vf->desc[i] == ' ' || vf->desc[i] == 0); i--)
+        for (i = VMS_DESC_LEN - 1; i >= 0 && (vf->desc[i] == ' ' || vf->desc[i] == 0); i--)
             vf->desc[i] = 0;
     }
     free(data);
@@ -1396,7 +1403,7 @@ static int looks_like_game(const uint8_t *d, long n)
     int a, jumps = 0;
     if (n < VMUE_GAME_HEADER + VMUE_HEADER_SIZE)
         return 0;
-    for (a = 0; a <= 0x4B; a = a ? a + 8 : 3)
+    for (a = 0; a <= VEC_P3; a = a ? a + 8 : VEC_INT0)   /* each vector slot */
     {
         uint8_t op = d[a];
         if (op == 0x21 || op == 0x01 || op == 0x11 || op == 0xA0 || op == 0xB0 || (op >= 0x28 && op <= 0x2F))
@@ -1431,7 +1438,7 @@ static void plan_copy(const vms_file *f)
     vms_n = load_program(f->path, &vms, &dci);
     if (vms_n <= 0) { strcpy(c->line[1], "Cannot read the file."); goto out; }
 
-    /* VMI: VMU file name (12 chars at $58) and mode ($64: bit 0 no copy, bit 1 game);
+    /* VMI: VMU file name (VMI_FILENAME) and mode (VMI_MODE);
        a DCI carries the same in its directory entry */
     vmi_n = -1;
     if (!dci.type)
@@ -1442,23 +1449,24 @@ static void plan_copy(const vms_file *f)
     if (dci.type)
     {
         memcpy(c->fname, dci.name, VMU_FILENAME_SIZE);
-        mode = (dci.type == VMUE_FILE_GAME ? 2 : 0) | (dci.copy_protect == VMUE_COPY_PROTECTED ? 1 : 0);
+        mode = (dci.type == VMUE_FILE_GAME ? VMI_MODE_GAME : 0)
+             | (dci.copy_protect == VMUE_COPY_PROTECTED ? VMI_MODE_NOCOPY : 0);
     }
-    else if (vmi_n >= 0x6C)
+    else if (vmi_n >= VMI_SIZE)
     {
-        memcpy(c->fname, vmi + 0x58, VMU_FILENAME_SIZE);
-        mode = vmi[0x64] | (vmi[0x65] << 8);
+        memcpy(c->fname, vmi + VMI_FILENAME, VMU_FILENAME_SIZE);
+        mode = vmi[VMI_MODE] | (vmi[VMI_MODE + 1] << 8);
     }
     else
     {
         /* No VMI: name from the file name, type from the layout */
         for (i = 0; i < VMU_FILENAME_SIZE && f->name[i] && f->name[i] != '.'; i++)
             c->fname[i] = (char)toupper((unsigned char)f->name[i]);
-        mode = looks_like_game(vms, vms_n) ? 2 : 0;
+        mode = looks_like_game(vms, vms_n) ? VMI_MODE_GAME : 0;
     }
     c->fname[VMU_FILENAME_SIZE] = 0;
-    c->game = (mode & 2) != 0;
-    c->nocopy = (mode & 1) != 0;
+    c->game = (mode & VMI_MODE_GAME) != 0;
+    c->nocopy = (mode & VMI_MODE_NOCOPY) != 0;
     if (!c->game && looks_like_game(vms, vms_n))
     {
         c->game = 1;
@@ -1502,8 +1510,8 @@ static void plan_copy(const vms_file *f)
         snprintf(c->line[2], sizeof c->line[2], "VMU %.2s: cannot read it.", c->where);
         goto out;
     }
-    for (i = 0; i < 16; i++)
-        if (root.magic[i] != 0x55)
+    for (i = 0; i < VMUE_FORMATTED_LEN; i++)
+        if (root.magic[i] != VMUE_FORMATTED)
         {
             snprintf(c->line[2], sizeof c->line[2], "VMU %.2s is not formatted.", c->where);
             goto out;

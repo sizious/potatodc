@@ -26,19 +26,13 @@
 #define FM_HI    0x7E
 #define FM_LO    0x7F
 
-/* BIOS variables in RAM bank 0 (names from the disassembly) */
-#define V_LEAP_YEAR      0x1F
-#define V_SLEEP_CTL      0x35
-#define V_IDLE_TICKS     0x33
-#define V_HALFSEC_TICKS  0x34
-#define V_YEAR_DIV4_HI   0x50
-#define V_YEAR_DIV4_LO   0x51
-#define V_GAME_LAST_BLK  0x6D       /* FmWrtExGuard limit, set when the game starts */
-#define V_BATTERY_CHECK  0x6E
-#define V_BUTTONS_CUR    0x70
-#define V_BUTTONS_LAST   0x72
-#define V_FAST_TICK_OFF  0x73
-#define V_FAST_TICKS     0x74
+/* (the BIOS variables in RAM bank 0, V_*, are in vmu.h) */
+
+/* The flash services' buffer: RAM $80-$FF, one 128-byte page; the BIOS
+   leaves its pointer in $00 */
+#define FM_BUF   0x80
+#define FM_PAGE  0x80
+#define FM_PTR   0x00
 
 /* Rough cycle costs, so the program does not see the calls as instant. */
 #define CYC_WRITE   2000
@@ -58,9 +52,9 @@
 
 static void return_to_flash(vmue_state *vmu, vmue_u16 resume)
 {
-    vmu->sfr[SFR_EXT] ^= 0x01;                      /* not1 ext,0 */
-    if (vmu->sfr[SFR_EXT] & 0x01)       vmu->bank = VMUE_BANK_FLASH0;
-    else if (vmu->sfr[SFR_EXT] & 0x08)  vmu->bank = VMUE_BANK_ROM;
+    vmu->sfr[SFR_EXT] ^= EXT_FLASH0;                /* not1 ext,0 */
+    if (vmu->sfr[SFR_EXT] & EXT_FLASH0)    vmu->bank = VMUE_BANK_FLASH0;
+    else if (vmu->sfr[SFR_EXT] & EXT_ROM)  vmu->bank = VMUE_BANK_ROM;
     else                                vmu->bank = VMUE_BANK_FLASH1;
     vmu->pc = resume;                               /* jmpf resume */
 }
@@ -71,11 +65,11 @@ static vmue_u32 flash_addr(vmue_u8 bank, vmue_u8 hi, vmue_u8 lo)
 }
 
 /* The flash access icon, as EnableFlashIcon/DisableFlashIcon leave it:
-   XBNK = 2 and the icon byte at $184 cleared once the call is over. */
+   XBNK = the icon bank and its flash icon byte ($184) cleared once the call is over. */
 static void flash_icon_off(vmue_state *vmu)
 {
-    vmu->sfr[SFR_XBNK] = 0x02;
-    vmu->xram[2][4] = 0x00;
+    vmu->sfr[SFR_XBNK] = XBNK_ICONS;
+    vmu->xram[XBNK_ICONS][4] = 0x00;
 }
 
 /*
@@ -92,26 +86,26 @@ static void fm_write(vmue_state *vmu)
     vmue_u8 glb = vmu->ram[0][V_GAME_LAST_BLK];
     int i;
 
-    if (bank != 0 || glb == 0 || glb >= 0x80 || hi > (vmue_u8)(2 * glb + 1))
+    if (bank != 0 || glb == 0 || glb >= VMUE_GAME_BLOCKS || hi > (vmue_u8)(2 * glb + 1))
     {
         flash_icon_off(vmu);
         vmu->sfr[SFR_ACC] = 0xFF;
         return;
     }
-    lo = (vmue_u8)(vmue_mem_read(vmu, FM_LO) & 0x80);
+    lo = (vmue_u8)(vmue_mem_read(vmu, FM_LO) & ~(FM_PAGE - 1));   /* the page's start */
     vmue_mem_write(vmu, FM_LO, lo);
-    for (i = 0; i < 128; i++)
+    for (i = 0; i < FM_PAGE; i++)
     {
-        last = vmue_mem_read(vmu, (vmue_u16)(0x80 + i));
+        last = vmue_mem_read(vmu, (vmue_u16)(FM_BUF + i));
         vmu->flash[flash_addr(0, hi, (vmue_u8)(lo + i))] = last;
         vmu->flash_writes++;
     }
     /* registers as FlashProgramPage leaves them */
     vmu->sfr[SFR_FPR] = 0x00;
     vmu->sfr[SFR_TRH] = hi;
-    vmu->sfr[SFR_TRL] = (vmue_u8)(lo | 0x7F);
+    vmu->sfr[SFR_TRL] = (vmue_u8)(lo | (FM_PAGE - 1));   /* the page's last byte */
     vmu->sfr[SFR_B] = last;
-    vmue_mem_write(vmu, 0x00, 0x00);
+    vmue_mem_write(vmu, FM_PTR, 0x00);
     flash_icon_off(vmu);
     vmu->sfr[SFR_ACC] = 0x00;
 }
@@ -121,7 +115,7 @@ static void fm_read(vmue_state *vmu)
     vmue_u8 bank = vmue_mem_read(vmu, FM_BANK);
     vmue_u8 hi = vmue_mem_read(vmu, FM_HI);
     vmue_u8 lo = vmue_mem_read(vmu, FM_LO);
-    vmue_u8 dst = 0x80;
+    vmue_u8 dst = FM_BUF;
 
     vmu->sfr[SFR_FPR] = bank;                       /* st fpr: the whole byte */
     vmu->sfr[SFR_TRH] = hi;
@@ -135,7 +129,7 @@ static void fm_read(vmue_state *vmu)
         lo++;
     } while (dst != 0);
     vmu->sfr[SFR_TRL] = lo;                         /* start + $80 */
-    vmue_mem_write(vmu, 0x00, 0x00);                 /* the BIOS uses $00 as its pointer */
+    vmue_mem_write(vmu, FM_PTR, 0x00);              /* the BIOS uses $00 as its pointer */
     vmu->sfr[SFR_ACC] = 0x00;
 }
 
@@ -144,7 +138,7 @@ static void fm_verify(vmue_state *vmu)
     vmue_u8 bank = vmue_mem_read(vmu, FM_BANK);
     vmue_u8 hi = vmue_mem_read(vmu, FM_HI);
     vmue_u8 lo = vmue_mem_read(vmu, FM_LO);
-    vmue_u8 ptr = 0x80;
+    vmue_u8 ptr = FM_BUF;
     vmue_u8 diff;
 
     vmu->sfr[SFR_FPR] = bank;                       /* st fpr: the whole byte */
@@ -155,15 +149,15 @@ static void fm_verify(vmue_state *vmu)
         if (diff)
             break;
         lo++;
-        if ((lo & 0x7F) == 0)
-            lo ^= 0x80;                             /* stay inside the 128-byte page */
+        if ((lo & (FM_PAGE - 1)) == 0)
+            lo ^= FM_PAGE;                          /* stay inside the 128-byte page */
         ptr++;
         diff = ptr;                                 /* ACC = pointer, 0 once all 128 matched */
         if (ptr == 0)
             break;
     }
     vmu->sfr[SFR_TRL] = lo;
-    vmue_mem_write(vmu, 0x00, ptr);
+    vmue_mem_write(vmu, FM_PTR, ptr);
     vmu->sfr[SFR_ACC] = diff;
 }
 
@@ -177,31 +171,31 @@ static int days_in_month(int month, int leap)
     return days[month - 1];
 }
 
-/* Half-second clock tick: the binary date in RAM bank 0 ($17-$1F). */
+/* Half-second clock tick: the binary date in RAM bank 0 (V_YEAR_HI..V_LEAP_YEAR). */
 void vmue_hle_clock_tick(vmue_state *vmu)
 {
     vmue_u8 *r = vmu->ram[0];
     int year;
 
-    if (r[0x1E] == 0)
+    if (r[V_HALF_SECOND] == 0)
     {
-        r[0x1E] = 1;
+        r[V_HALF_SECOND] = 1;
         return;
     }
-    r[0x1E] = 0;
-    if (++r[0x1D] < 60) return;
-    r[0x1D] = 0;
-    if (++r[0x1C] < 60) return;
-    r[0x1C] = 0;
-    if (++r[0x1B] < 24) return;
-    r[0x1B] = 0;
-    if (++r[0x1A] <= days_in_month(r[0x19], r[0x1F])) return;
-    r[0x1A] = 1;
-    if (++r[0x19] <= 12) return;
-    r[0x19] = 1;
-    year = ((r[0x17] << 8) | r[0x18]) + 1;
-    r[0x17] = (vmue_u8)(year >> 8);
-    r[0x18] = (vmue_u8)year;
+    r[V_HALF_SECOND] = 0;
+    if (++r[V_SECOND] < 60) return;
+    r[V_SECOND] = 0;
+    if (++r[V_MINUTE] < 60) return;
+    r[V_MINUTE] = 0;
+    if (++r[V_HOUR] < 24) return;
+    r[V_HOUR] = 0;
+    if (++r[V_DAY] <= days_in_month(r[V_MONTH], r[V_LEAP_YEAR])) return;
+    r[V_DAY] = 1;
+    if (++r[V_MONTH] <= 12) return;
+    r[V_MONTH] = 1;
+    year = ((r[V_YEAR_HI] << 8) | r[V_YEAR_LO]) + 1;
+    r[V_YEAR_HI] = (vmue_u8)(year >> 8);
+    r[V_YEAR_LO] = (vmue_u8)year;
     r[V_LEAP_YEAR] = (vmue_u8)((year % 4 == 0 && year % 100 != 0) || year % 400 == 0);
     r[V_YEAR_DIV4_HI] = (vmue_u8)((year / 4) >> 8);       /* UpdateLeapYear */
     r[V_YEAR_DIV4_LO] = (vmue_u8)(year / 4);
@@ -218,16 +212,16 @@ void vmue_hle_clock_tick(vmue_state *vmu)
 static void base_timer_service(vmue_state *vmu)
 {
     vmue_u8 *r = vmu->ram[0];
-    if (r[V_FAST_TICK_OFF] == 0 && (vmu->sfr[SFR_BTCR] & 0x08))
+    if (r[V_FAST_TICK_OFF] == 0 && (vmu->sfr[SFR_BTCR] & BTCR_INT1_FLAG))
     {
-        vmu->sfr[SFR_BTCR] &= (vmue_u8)~0x08;
+        vmu->sfr[SFR_BTCR] &= (vmue_u8)~BTCR_INT1_FLAG;
         r[V_FAST_TICKS]++;
     }
-    if (vmu->sfr[SFR_BTCR] & 0x02)
+    if (vmu->sfr[SFR_BTCR] & BTCR_INT0_FLAG)
     {
-        vmu->sfr[SFR_BTCR] &= (vmue_u8)~0x02;
+        vmu->sfr[SFR_BTCR] &= (vmue_u8)~BTCR_INT0_FLAG;
         vmue_hle_clock_tick(vmu);
-        if (vmu->sfr[SFR_P3] == 0xFF)
+        if (vmu->sfr[SFR_P3] == P3_NONE)
         {
             r[V_BUTTONS_LAST] = r[V_BUTTONS_CUR];
             r[V_BUTTONS_CUR] = 0;
@@ -240,14 +234,14 @@ static void base_timer_service(vmue_state *vmu)
 static vmue_u32 sleep_step(vmue_state *vmu)
 {
     /* While "asleep" the BIOS's own interrupt handlers would run; do their work. */
-    if (vmu->sfr[SFR_BTCR] & 0x0A)
+    if (vmu->sfr[SFR_BTCR] & (BTCR_INT0_FLAG | BTCR_INT1_FLAG))
         base_timer_service(vmu);
-    vmu->sfr[SFR_P3INT] &= (vmue_u8)~0x02;
+    vmu->sfr[SFR_P3INT] &= (vmue_u8)~P3INT_FLAG;
 
     switch (vmu->hle_sleep_phase)
     {
     case 0:
-        vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_VCCR, 0x00);   /* LCD off */
+        vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_VCCR, 0x00);          /* LCD off */
         vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_MCR, 0x00);
         vmu->hle_sleep_phase = 1;
         break;
@@ -256,7 +250,7 @@ static vmue_u32 sleep_step(vmue_state *vmu)
     case 1:                                         /* wait until every button is released */
         if (vmu->buttons == 0)
         {
-            vmu->sfr[SFR_P3INT] |= 0x01;            /* set1 p3int,0: buttons wake the HALT */
+            vmu->sfr[SFR_P3INT] |= P3INT_IE;        /* set1 p3int,0: buttons wake the HALT */
             vmu->hle_sleep_phase = 2;
         }
         break;
@@ -264,7 +258,7 @@ static vmue_u32 sleep_step(vmue_state *vmu)
         if (vmu->buttons & VMUE_BTN_SLEEP)
         {
             vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_MCR, 0x09);
-            vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_VCCR, 0x80);   /* LCD on */
+            vmue_mem_write(vmu, VMUE_SFR_BASE + SFR_VCCR, VCCR_LCD_ON);
             vmu->ram[0][V_SLEEP_CTL] = 0x00;
             vmu->ram[0][V_IDLE_TICKS] = 0x01;
             vmu->hle_sleep_phase = 0;

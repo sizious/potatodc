@@ -311,6 +311,6 @@ int main(int argc, char **argv)
     printf("final pc        : %04X bank %d  status %d\n", g_vmu.pc, g_vmu.bank, g_vmu.status);
     printf("cpu clock frames: quartz %lu, RC/12 %lu, RC/6 %lu, CF %lu\n", hz_seen[0], hz_seen[1], hz_seen[2], hz_seen[3]);
     printf("audio samples   : %lu (%lu non-zero)\n", audio_n, nonzero);
-    printf("clock           : %02d:%02d:%02d\n", g_vmu.ram[0][0x1B], g_vmu.ram[0][0x1C], g_vmu.ram[0][0x1D]);
+    printf("clock           : %02d:%02d:%02d\n", g_vmu.ram[0][V_HOUR], g_vmu.ram[0][V_MINUTE], g_vmu.ram[0][V_SECOND]);
     return 0;
 }
