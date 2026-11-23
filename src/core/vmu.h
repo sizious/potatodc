@@ -26,13 +26,60 @@ typedef long           vmue_s32;
 #define VMUE_ROM_SIZE      0x10000
 #define VMUE_FLASH_SIZE    0x20000
 
-/* VMU file system in flash */
+/* VMU file system in flash (the layout the BIOS formats, see vmue_format_flash):
+     blocks   0..199  files (a game from block 0, data files from the top down)
+            200..240  hidden area
+            241..253  directory (13 blocks, used from 253 down)
+                 254  FAT
+                 255  root block */
 #define VMUE_BLOCK_SIZE    512
-#define VMUE_ROOT_BLOCK    255    /* starts with 16 x VMUE_FORMATTED when formatted */
-#define VMUE_FORMATTED     0x55
-#define VMUE_GAME_AREA     0x10000  /* blocks 0..127: where a game lives, and what it may write */
-#define VMUE_GAME_HEADER   0x200  /* a game's VMS header: block 1, after the interrupt vectors */
-#define VMUE_HEADER_SIZE   0x80   /* VMS header (names, icon count, ...), before the icons */
+#define VMUE_BLOCKS        256
+#define VMUE_USER_BLOCKS   200
+#define VMUE_DIR_LAST      253
+#define VMUE_DIR_BLOCKS    13
+#define VMUE_FAT_BLOCK     254
+#define VMUE_ROOT_BLOCK    255
+#define VMUE_GAME_BLOCKS   128      /* a game: blocks 0..127 at most */
+#define VMUE_GAME_AREA     (VMUE_GAME_BLOCKS * VMUE_BLOCK_SIZE)  /* where a game lives, and what it may write */
+#define VMUE_GAME_HEADER   0x200    /* a game's VMS header: block 1, after the interrupt vectors */
+#define VMUE_HEADER_SIZE   0x80     /* VMS header (names, icon count, ...), before the icons */
+
+/* Root block fields (16-bit values little-endian) */
+#define VMUE_FORMATTED          0x55    /* 16 times at the start when formatted */
+#define VMUE_FORMATTED_LEN      16
+#define VMUE_ROOT_COLOR         0x10    /* 1 = custom colour, then B G R A */
+#define VMUE_ROOT_DATE          0x30    /* BCD: century, year, month, day, hour, minute, second, weekday */
+#define VMUE_ROOT_LAST_BLOCK    0x40
+#define VMUE_ROOT_PARTITION     0x42
+#define VMUE_ROOT_SELF          0x44    /* the root block's own number */
+#define VMUE_ROOT_FAT           0x46    /* FAT: block, size in blocks */
+#define VMUE_ROOT_FAT_SIZE      0x48
+#define VMUE_ROOT_DIR           0x4A    /* directory: last block, size in blocks */
+#define VMUE_ROOT_DIR_SIZE      0x4C
+#define VMUE_ROOT_ICON          0x4E
+#define VMUE_ROOT_SORT          0x4F
+#define VMUE_ROOT_HIDDEN        0x50    /* hidden area: first block, size in blocks */
+#define VMUE_ROOT_HIDDEN_SIZE   0x52
+#define VMUE_ROOT_GAME          0x54    /* game area: first block, size in blocks */
+#define VMUE_ROOT_GAME_SIZE     0x56
+
+/* FAT: one 16-bit entry per block, the next block of the file, or: */
+#define VMUE_FAT_END            0xFFFA  /* last block of a file (or a one-block system area) */
+#define VMUE_FAT_FREE           0xFFFC
+
+/* Directory entries (also the 32-byte header of a DCI file) */
+#define VMUE_DIRENT_SIZE        32
+#define VMUE_DIRENT_TYPE        0x00    /* VMUE_FILE_*, 0 = unused */
+#define VMUE_DIRENT_COPY        0x01    /* VMUE_COPY_PROTECTED, or 0 */
+#define VMUE_DIRENT_FIRST       0x02    /* first block */
+#define VMUE_DIRENT_NAME        0x04    /* VMUE_NAME_LEN characters, space-padded */
+#define VMUE_DIRENT_DATE        0x10    /* 8 BCD bytes, as VMUE_ROOT_DATE */
+#define VMUE_DIRENT_BLOCKS      0x18    /* size in blocks */
+#define VMUE_DIRENT_HEADER      0x1A    /* block of the VMS header (1 for a game) */
+#define VMUE_NAME_LEN           12
+#define VMUE_FILE_DATA          0x33
+#define VMUE_FILE_GAME          0xCC
+#define VMUE_COPY_PROTECTED     0xFF
 #define VMUE_LCD_W         48
 #define VMUE_LCD_H         32
 #define VMUE_LCD_BYTES     (VMUE_LCD_W * VMUE_LCD_H / 8)   /* 192, 6 bytes per row, MSB = leftmost */

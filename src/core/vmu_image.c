@@ -3,12 +3,11 @@
  * bytes), dumped from physical cards or saved by emulators. Embedded games are
  * discovered by parsing the standard VMU filesystem:
  *
- *   block 255  root block: 16 x $55 (formatting check), $46 FAT block pointer,
- *              $4A directory last block, $4C directory size in blocks
- *   FAT        one 16-bit entry per block: next block, $FFFA end, $FFFC free
- *   directory  32-byte records read downward from last block: +$00 file type
- *              ($CC game, $33 data), +$01 copy protection, +$02 first block,
- *              +$04 filename (12 chars), +$18 size in blocks, +$1A header offset
+ *   root block  formatted (16 x VMUE_FORMATTED), where the FAT and the directory are
+ *   FAT         one 16-bit entry per block: the next block, or VMUE_FAT_END
+ *   directory   32-byte entries, read from its last block down; the game's
+ *               has the type VMUE_FILE_GAME
+ * (the layout and field names are in vmu.h)
  */
 #include "vmu.h"
 
@@ -30,21 +29,21 @@ int vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_
     if (size != VMUE_FLASH_SIZE)
         return -1;
     root = img + (vmue_u32)VMUE_ROOT_BLOCK * BLK;
-    for (k = 0; k < 16; k++)
+    for (k = 0; k < VMUE_FORMATTED_LEN; k++)
         if (root[k] != VMUE_FORMATTED)
             return -1;                       /* not formatted */
-    fat = img + (vmue_u32)rd16(root + 0x46) * BLK;
-    dir_last = rd16(root + 0x4A);
-    dir_n = rd16(root + 0x4C);
-    if (rd16(root + 0x46) > 255 || dir_last > 255 || dir_n > dir_last + 1)
+    fat = img + (vmue_u32)rd16(root + VMUE_ROOT_FAT) * BLK;
+    dir_last = rd16(root + VMUE_ROOT_DIR);
+    dir_n = rd16(root + VMUE_ROOT_DIR_SIZE);
+    if (rd16(root + VMUE_ROOT_FAT) >= VMUE_BLOCKS || dir_last >= VMUE_BLOCKS || dir_n > dir_last + 1)
         return -1;
 
     /* Game directory record */
     for (b = 0; b < dir_n && !e; b++)
-        for (k = 0; k < BLK / 32; k++)
+        for (k = 0; k < BLK / VMUE_DIRENT_SIZE; k++)
         {
-            const vmue_u8 *d = img + (vmue_u32)(dir_last - b) * BLK + k * 32;
-            if (d[0] == 0xCC)
+            const vmue_u8 *d = img + (vmue_u32)(dir_last - b) * BLK + k * VMUE_DIRENT_SIZE;
+            if (d[VMUE_DIRENT_TYPE] == VMUE_FILE_GAME)
             {
                 e = d;
                 break;
@@ -54,32 +53,32 @@ int vmue_vmu_extract_game(const vmue_u8 *img, vmue_u32 size, vmue_u8 *vms, vmue_
         return -2;                           /* no executable game found in this image */
 
     /* Traverse FAT chain (games normally occupy contiguous blocks 0..n-1) */
-    blocks = rd16(e + 0x18);
-    b = rd16(e + 0x02);
+    blocks = rd16(e + VMUE_DIRENT_BLOCKS);
+    b = rd16(e + VMUE_DIRENT_FIRST);
     for (i = 0; i < blocks; i++)
     {
-        if (b > 255 || n + BLK > vms_max)
+        if (b >= VMUE_BLOCKS || n + BLK > vms_max)
             return -1;
         for (k = 0; k < BLK; k++)
             vms[n + k] = img[(vmue_u32)b * BLK + k];
         n += BLK;
         b = rd16(fat + 2 * b);
-        if (b == 0xFFFA)
+        if (b == VMUE_FAT_END)
             break;
     }
     if (vms_size)
         *vms_size = n;
     if (info)
     {
-        info->type = e[0x00];
-        info->copy_protect = e[0x01];
-        for (k = 0; k < 12; k++)
-            info->name[k] = (char)e[0x04 + k];
-        info->name[12] = 0;
-        for (k = 11; k >= 0 && (info->name[k] == ' ' || info->name[k] == 0); k--)
+        info->type = e[VMUE_DIRENT_TYPE];
+        info->copy_protect = e[VMUE_DIRENT_COPY];
+        for (k = 0; k < VMUE_NAME_LEN; k++)
+            info->name[k] = (char)e[VMUE_DIRENT_NAME + k];
+        info->name[VMUE_NAME_LEN] = 0;
+        for (k = VMUE_NAME_LEN - 1; k >= 0 && (info->name[k] == ' ' || info->name[k] == 0); k--)
             info->name[k] = 0;
         info->blocks = (vmue_u16)(n / BLK);
-        info->header_block = rd16(e + 0x1A);
+        info->header_block = rd16(e + VMUE_DIRENT_HEADER);
     }
     return 0;
 }

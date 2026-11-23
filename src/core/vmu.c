@@ -1148,7 +1148,7 @@ void vmue_init(vmue_state *vmu, const vmue_u8 *rom_or_null)
 /* Hardware state configured by the BIOS when launching a game (HardwareInit + GameModeLaunch). */
 static void boot_like_bios(vmue_state *vmu, vmue_u32 size)
 {
-    vmue_u32 blocks = (size + 511) / 512;
+    vmue_u32 blocks = (size + VMUE_BLOCK_SIZE - 1) / VMUE_BLOCK_SIZE;
 
     sfr_write(vmu, SFR_OCR, 0xA3);                  /* quartz /6 */
     sfr_write(vmu, SFR_IE, 0x83);
@@ -1207,42 +1207,48 @@ static void wr16(vmue_u8 *p, vmue_u16 v)
 
 void vmue_format_flash(vmue_state *vmu, int year, int month, int day, int hour, int minute, int second)
 {
-    /* the layout DreamPotato's FileSystem.InitializeFileSystem() writes */
-    vmue_u8 *root = &vmu->flash[255 * 512], *fat = &vmu->flash[254 * 512];
+    /* the layout DreamPotato's FileSystem.InitializeFileSystem() writes (see vmu.h) */
+    vmue_u8 *root = &vmu->flash[VMUE_ROOT_BLOCK * VMUE_BLOCK_SIZE];
+    vmue_u8 *fat = &vmu->flash[VMUE_FAT_BLOCK * VMUE_BLOCK_SIZE];
+    const int dir_first = VMUE_DIR_LAST - VMUE_DIR_BLOCKS + 1;   /* 241 */
+    vmue_u8 *date = root + VMUE_ROOT_DATE;
     vmue_u32 i;
     int b;
 
     for (i = 0; i < VMUE_FLASH_SIZE; i++)
         vmu->flash[i] = 0x00;
-    for (i = 0; i < 16; i++)
-        root[i] = 0x55;                             /* formatted */
-    root[0x10] = 0x01;                              /* custom colour: */
-    root[0x11] = 0xFF; root[0x12] = 0xFF; root[0x13] = 0xFF; root[0x14] = 0x64;   /* B G R A */
-    root[0x30] = bcd2(year / 100); root[0x31] = bcd2(year % 100);
-    root[0x32] = bcd2(month); root[0x33] = bcd2(day);
-    root[0x34] = bcd2(hour); root[0x35] = bcd2(minute); root[0x36] = bcd2(second);
-    root[0x37] = 0;                                 /* day of the week, unused */
-    wr16(root + 0x40, 0xFF);                        /* last block */
-    wr16(root + 0x42, 0);                           /* partition */
-    wr16(root + 0x44, 255);                         /* root block */
-    wr16(root + 0x46, 254);                         /* FAT */
-    wr16(root + 0x48, 1);
-    wr16(root + 0x4A, 253);                         /* directory: last block, size */
-    wr16(root + 0x4C, 13);
-    root[0x4E] = 0;                                 /* icon */
-    root[0x4F] = 0;                                 /* sort */
-    wr16(root + 0x50, 200);                         /* hidden area: first block, size */
-    wr16(root + 0x52, 256 - 200 - 13 - 1 - 1);
-    wr16(root + 0x54, 0);                           /* game area: first block, size */
-    wr16(root + 0x56, 128);
+    for (i = 0; i < VMUE_FORMATTED_LEN; i++)
+        root[i] = VMUE_FORMATTED;
+    root[VMUE_ROOT_COLOR] = 0x01;                   /* custom colour: */
+    root[VMUE_ROOT_COLOR + 1] = 0xFF;               /* B */
+    root[VMUE_ROOT_COLOR + 2] = 0xFF;               /* G */
+    root[VMUE_ROOT_COLOR + 3] = 0xFF;               /* R */
+    root[VMUE_ROOT_COLOR + 4] = 0x64;               /* A */
+    date[0] = bcd2(year / 100); date[1] = bcd2(year % 100);
+    date[2] = bcd2(month); date[3] = bcd2(day);
+    date[4] = bcd2(hour); date[5] = bcd2(minute); date[6] = bcd2(second);
+    date[7] = 0;                                    /* day of the week, unused */
+    wr16(root + VMUE_ROOT_LAST_BLOCK, VMUE_ROOT_BLOCK);
+    wr16(root + VMUE_ROOT_PARTITION, 0);
+    wr16(root + VMUE_ROOT_SELF, VMUE_ROOT_BLOCK);
+    wr16(root + VMUE_ROOT_FAT, VMUE_FAT_BLOCK);
+    wr16(root + VMUE_ROOT_FAT_SIZE, 1);
+    wr16(root + VMUE_ROOT_DIR, VMUE_DIR_LAST);
+    wr16(root + VMUE_ROOT_DIR_SIZE, VMUE_DIR_BLOCKS);
+    root[VMUE_ROOT_ICON] = 0;
+    root[VMUE_ROOT_SORT] = 0;
+    wr16(root + VMUE_ROOT_HIDDEN, VMUE_USER_BLOCKS);
+    wr16(root + VMUE_ROOT_HIDDEN_SIZE, dir_first - VMUE_USER_BLOCKS);   /* 41: 200..240 */
+    wr16(root + VMUE_ROOT_GAME, 0);
+    wr16(root + VMUE_ROOT_GAME_SIZE, VMUE_GAME_BLOCKS);
 
-    for (b = 0; b < 256; b++)
-        wr16(fat + 2 * b, 0xFFFC);                  /* free */
-    wr16(fat + 2 * 255, 0xFFFA);                    /* root: one block */
-    wr16(fat + 2 * 254, 0xFFFA);                    /* FAT: one block */
-    for (b = 253; b > 241; b--)
-        wr16(fat + 2 * b, (vmue_u16)(b - 1));       /* directory, from 253 down */
-    wr16(fat + 2 * 241, 0xFFFA);
+    for (b = 0; b < VMUE_BLOCKS; b++)
+        wr16(fat + 2 * b, VMUE_FAT_FREE);
+    wr16(fat + 2 * VMUE_ROOT_BLOCK, VMUE_FAT_END);  /* root: one block */
+    wr16(fat + 2 * VMUE_FAT_BLOCK, VMUE_FAT_END);   /* FAT: one block */
+    for (b = VMUE_DIR_LAST; b > dir_first; b--)
+        wr16(fat + 2 * b, (vmue_u16)(b - 1));       /* directory, from its last block down */
+    wr16(fat + 2 * dir_first, VMUE_FAT_END);
 }
 
 int vmue_boot_bios(vmue_state *vmu)

@@ -1442,7 +1442,7 @@ static void plan_copy(const vms_file *f)
     if (dci.type)
     {
         memcpy(c->fname, dci.name, VMU_FILENAME_SIZE);
-        mode = (dci.type == 0xCC ? 2 : 0) | (dci.copy_protect == 0xFF ? 1 : 0);
+        mode = (dci.type == VMUE_FILE_GAME ? 2 : 0) | (dci.copy_protect == VMUE_COPY_PROTECTED ? 1 : 0);
     }
     else if (vmi_n >= 0x6C)
     {
@@ -1530,7 +1530,7 @@ static void plan_copy(const vms_file *f)
         used_entries++;
         if (strncmp(ents[i].filename, c->fname, VMU_FILENAME_SIZE) == 0)
         {
-            if ((ents[i].filetype == 0xCC) != c->game)
+            if ((ents[i].filetype == VMUE_FILE_GAME) != c->game)
             {
                 snprintf(c->line[2], sizeof c->line[2], "\001%.12s\001 exists with another type.", c->fname);
                 goto out;
@@ -1538,7 +1538,7 @@ static void plan_copy(const vms_file *f)
             c->overwrite = 1;
             replaced_blocks = ents[i].filesize;
         }
-        else if (c->game && ents[i].filetype == 0xCC)
+        else if (c->game && ents[i].filetype == VMUE_FILE_GAME)
         {
             snprintf(c->line[2], sizeof c->line[2], "VMU %.2s already has a game:", c->where);
             snprintf(c->line[3], sizeof c->line[3], "\001%.12s\001. Delete it first.", ents[i].filename);
