@@ -3284,6 +3284,7 @@ int main(int argc, char **argv)
     uint64_t last_us, rem = 0;
     (void)argc; (void)argv;
 
+    printf("PotatoDC - VMU Emulator %s\n", potato_version());   /* first: before any other log */
     pvr_init_defaults();
     fix_sound_driver();
     snd_stream_init();
@@ -3301,7 +3302,6 @@ int main(int argc, char **argv)
     if (g_stream != SND_STREAM_INVALID)
         snd_stream_start(g_stream, AUDIO_RATE, 0);
 
-    printf("PotatoDC - VMU Emulator, a DreamPotato rewrite for the Sega Dreamcast, %s\n", potato_version());
     g_standalone = find_embedded(&g_cur) || find_external(&g_cur);
     if (g_standalone)
     {
