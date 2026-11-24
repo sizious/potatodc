@@ -65,3 +65,6 @@ cd_root/
 
 # Logs (emulators, image tools)
 *.log
+
+# Python bytecode (tools/ imports png2pvr)
+__pycache__/
