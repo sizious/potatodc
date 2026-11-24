@@ -27,7 +27,7 @@ The Sanyo LC86K87 microcontroller utilizes segmented address spaces:
 | `$0000-$00FF` | RAM Bank 1 | Application work RAM (user program variables) |
 | `$0100-$017F` | SFR | Special Function Registers (CPU control, timers, I/O ports) |
 | `$0180-$01FF` | XRAM Banks 0-2 | Extended RAM (Bank 2 bytes `$181`-`$184` control LCD status indicators) |
-| `$0200-$03FF` | WRAM | Maple work RAM accessed via `VTRBF` indirect addressing |
+| `$000-$1FF` (own space) | WRAM | Maple work RAM (512 bytes, `VMUE_WRAM_SIZE`): not in the data memory map; reached only through `VTRBF`, at the 9-bit address in `VRMAD1`/`VRMAD2` (auto-incremented when `VSEL` bit 4 is set) |
 
 ## Core Public API
 
