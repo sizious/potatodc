@@ -4,8 +4,8 @@
  * C port of the DreamPotato core (C) 2025 Rikki Gibson, MIT License.
  * See LICENSE in the project root.
  *
- * Written in C89 so that the same codebase compiles with the Hitachi SHC
- * compiler (Katana) as well as desktop GCC for testing. Features zero dynamic
+ * Written in C89, with no dependencies, so the same code builds for the
+ * Dreamcast (KallistiOS) and with desktop GCC for the test tools. Features zero dynamic
  * allocation: the entire emulator state resides in a single vmue_state structure
  * (approximately 140 KB).
  *
