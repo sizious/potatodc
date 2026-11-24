@@ -27,15 +27,31 @@
 #include "../core/vmu.h"
 #include "save.h"
 
-#define PAGE            128
+#define PAGE            VMUE_FM_PAGE  /* the flash page: what a save holds of a change */
 #define SAVE_DELAY_MS   2000
 #define SAVE_MAX_BLOCKS 40          /* refuse bigger saves (a VMU has 200 blocks) */
+
+/* The save's payload, little-endian (see the top of this file) */
+#define SAVE_MAGIC      "PDCS"
+#define SAVE_MAGIC_LEN  4
+#define SAVE_VERSION    4           /* offsets: u16, SAVE_FORMAT */
+#define SAVE_PAGES      6           /* u16: the pages that follow */
+#define SAVE_CRC        8           /* u32: CRC-32 of the program file */
+#define SAVE_SIZE       12          /* u32: its size */
+#define SAVE_HEADER     16          /* then SAVE_PAGES entries: */
+#define SAVE_ENTRY      (2 + PAGE)  /* u16 page index, then the page */
+#define SAVE_FORMAT     1
+
+/* The VMU file's icon (vmu_pkg_t): 32x32, 4 bits per pixel */
+#define ICON_W          32
+#define ICON_BYTES      (ICON_W * ICON_W / 2)
+#define ICON_COLORS     16
 
 static uint8_t   *g_orig;           /* the program as loaded (to find changed pages) */
 static uint32_t   g_size, g_crc;
 static uint32_t   g_span;           /* g_size rounded up to whole blocks: what the game may write */
-static char       g_name[13];       /* VMU file name of the save */
-static char       g_desc[33];
+static char       g_name[VMUE_NAME_LEN + 1];   /* VMU file name of the save */
+static char       g_desc[VMUE_DESC_LEN + 1];
 static uint32_t   g_writes_saved;   /* vmu->flash_writes at the last save/load */
 static uint64_t   g_last_change;    /* ms, when flash_writes last moved */
 static uint32_t   g_last_writes;
@@ -121,15 +137,15 @@ static void no_vmu_status(void)
 }
 
 /* 32x32 4-bit icon: a potato (palette ARGB4444) */
-static void potato_icon(vmu_pkg_t *pkg, uint8_t icon[512])
+static void potato_icon(vmu_pkg_t *pkg, uint8_t icon[ICON_BYTES])
 {
-    static const uint16_t pal[16] = {
+    static const uint16_t pal[ICON_COLORS] = {
         0x0000, 0xF321, 0xF853, 0xFA74, 0xFC96, 0xF532, 0xFFFF
     };
     int x, y;
     memcpy(pkg->icon_pal, pal, sizeof pal);
-    for (y = 0; y < 32; y++)
-        for (x = 0; x < 32; x++)
+    for (y = 0; y < ICON_W; y++)
+        for (x = 0; x < ICON_W; x++)
         {
             /* tilted ellipse, a lighter top-left, three eyes */
             float dx = (x - 16.0f) / 13.5f, dy = (y - 17.0f) / 10.0f;
@@ -141,26 +157,30 @@ static void potato_icon(vmu_pkg_t *pkg, uint8_t icon[512])
             if (r >= 0.82f && r < 1.0f && dx + dy > 0.3f) c = 1;
             if ((x == 11 && y == 14) || (x == 20 && y == 20) || (x == 22 && y == 12)) c = 5;
             if (x == 10 && y == 13 && c) c = 6;
-            if (x & 1) icon[(y * 32 + x) / 2] |= (uint8_t)c;
-            else       icon[(y * 32 + x) / 2] = (uint8_t)(c << 4);
+            if (x & 1) icon[(y * ICON_W + x) / 2] |= (uint8_t)c;
+            else       icon[(y * ICON_W + x) / 2] = (uint8_t)(c << 4);
         }
 }
+
+static uint32_t rd16(const uint8_t *p) { return (uint32_t)(p[0] | (p[1] << 8)); }
+static uint32_t rd32(const uint8_t *p) { return rd16(p) | (rd16(p + 2) << 16); }
+static void wr16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void wr32(uint8_t *p, uint32_t v) { wr16(p, v); wr16(p + 2, v >> 16); }
 
 /* Apply a save payload; 1 if it was for this program */
 static int apply(vmue_state *vmu, const uint8_t *p, int n)
 {
     int pages, i;
-    if (n < 16 || memcmp(p, "PDCS", 4) || p[4] != 1)
+    if (n < SAVE_HEADER || memcmp(p, SAVE_MAGIC, SAVE_MAGIC_LEN) || p[SAVE_VERSION] != SAVE_FORMAT)
         return 0;
-    pages = p[6] | (p[7] << 8);
-    if ((uint32_t)(p[8] | (p[9] << 8) | (p[10] << 16) | ((uint32_t)p[11] << 24)) != g_crc
-        || (uint32_t)(p[12] | (p[13] << 8) | (p[14] << 16) | ((uint32_t)p[15] << 24)) != g_size
-        || n < 16 + pages * (2 + PAGE))
+    pages = (int)rd16(p + SAVE_PAGES);
+    if (rd32(p + SAVE_CRC) != g_crc || rd32(p + SAVE_SIZE) != g_size
+        || n < SAVE_HEADER + pages * SAVE_ENTRY)
         return 0;
     for (i = 0; i < pages; i++)
     {
-        const uint8_t *e = p + 16 + i * (2 + PAGE);
-        uint32_t at = (uint32_t)(e[0] | (e[1] << 8)) * PAGE;
+        const uint8_t *e = p + SAVE_HEADER + i * SAVE_ENTRY;
+        uint32_t at = rd16(e) * PAGE;
         if (at + PAGE <= g_span)
             memcpy(vmu->flash + at, e + 2, PAGE);
     }
@@ -222,7 +242,7 @@ static int write_save(vmue_state *vmu)
 {
     uint32_t pages = g_span / PAGE, i, changed = 0;
     uint8_t *payload, *p, *pkgdata = NULL, *blocks;
-    uint8_t icon[512];
+    uint8_t icon[ICON_BYTES];
     int pkglen = 0, rv = -1, c, size;
     vmu_pkg_t pkg;
     char where[3];
@@ -232,24 +252,21 @@ static int write_save(vmue_state *vmu)
     for (i = 0; i < pages; i++)
         if (memcmp(vmu->flash + i * PAGE, g_orig + i * PAGE, PAGE))
             changed++;
-    payload = (uint8_t *)malloc(16 + changed * (2 + PAGE));
+    payload = (uint8_t *)malloc(SAVE_HEADER + changed * SAVE_ENTRY);
     if (!payload)
         return -1;
-    memcpy(payload, "PDCS", 4);
-    payload[4] = 1; payload[5] = 0;
-    payload[6] = (uint8_t)changed; payload[7] = (uint8_t)(changed >> 8);
-    for (c = 0; c < 4; c++)
-    {
-        payload[8 + c] = (uint8_t)(g_crc >> (8 * c));
-        payload[12 + c] = (uint8_t)(g_size >> (8 * c));
-    }
-    p = payload + 16;
+    memcpy(payload, SAVE_MAGIC, SAVE_MAGIC_LEN);
+    wr16(payload + SAVE_VERSION, SAVE_FORMAT);
+    wr16(payload + SAVE_PAGES, changed);
+    wr32(payload + SAVE_CRC, g_crc);
+    wr32(payload + SAVE_SIZE, g_size);
+    p = payload + SAVE_HEADER;
     for (i = 0; i < pages; i++)
         if (memcmp(vmu->flash + i * PAGE, g_orig + i * PAGE, PAGE))
         {
-            p[0] = (uint8_t)i; p[1] = (uint8_t)(i >> 8);
+            wr16(p, i);
             memcpy(p + 2, vmu->flash + i * PAGE, PAGE);
-            p += 2 + PAGE;
+            p += SAVE_ENTRY;
         }
 
     if (g_saved_ok && crc32(payload, (uint32_t)(p - payload)) == g_saved_crc)
@@ -300,7 +317,7 @@ static int write_save(vmue_state *vmu)
                     continue;
                 if (vmufs_readdir(d, &ents, &nents) == 0)
                     for (k = 0; k < nents; k++)
-                        if (ents[k].filetype && !strncmp(ents[k].filename, g_name, 12))
+                        if (ents[k].filetype && !strncmp(ents[k].filename, g_name, VMUE_NAME_LEN))
                             has = 1;
                 free(ents);
                 if (c == 0 && !has)
@@ -405,7 +422,7 @@ int settings_read(uint8_t *out, int max, char where[3], int *port, int *unit)
 int settings_write(const uint8_t *data, int len, char where[3], int *port, int *unit)
 {
     vmu_pkg_t pkg;
-    uint8_t icon[512], *pkgdata = NULL, *blocks;
+    uint8_t icon[ICON_BYTES], *pkgdata = NULL, *blocks;
     int pkglen = 0, size, i, rv = -1, tried = 0;
 
     memset(&pkg, 0, sizeof pkg);

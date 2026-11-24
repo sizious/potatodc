@@ -30,7 +30,7 @@ Saves are packaged using KallistiOS' `vmu_pkg_build()`:
 | **Application ID** | `"POTATODC"` |
 | **Icon** | 32x32 4-bit ARGB4444 icon depicting a potato |
 
-### Save Payload Structure (`PDCS`)
+### Save Payload Structure (`PDCS`, `SAVE_*` in `src/dc/save.c`)
 
 ```
 +-------------------------------------------------------------+

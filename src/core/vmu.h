@@ -44,6 +44,7 @@ typedef long           vmue_s32;
 #define VMUE_GAME_AREA     (VMUE_GAME_BLOCKS * VMUE_BLOCK_SIZE)  /* where a game lives, and what it may write */
 #define VMUE_GAME_HEADER   0x200    /* a game's VMS header: block 1, after the interrupt vectors */
 #define VMUE_HEADER_SIZE   0x80     /* VMS header (names, icon count, ...), before the icons */
+#define VMUE_DESC_LEN      32       /* its long description (the file manager's, at +$10) */
 
 /* Root block fields (16-bit values little-endian) */
 #define VMUE_FORMATTED          0x55    /* 16 times at the start when formatted */
@@ -238,7 +239,7 @@ typedef struct
 {
     vmue_u8  type;                  /* $CC game, $33 data */
     vmue_u8  copy_protect;          /* $FF = copy protected */
-    char     name[13];              /* VMU filename */
+    char     name[VMUE_NAME_LEN + 1]; /* VMU filename */
     vmue_u16 blocks;
     vmue_u16 header_block;          /* location of the VMS header (1 for games) */
 } vmue_dci_info;

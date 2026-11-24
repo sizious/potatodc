@@ -159,16 +159,16 @@ static uint8_t   *g_vms_data;
 #define ROM_ERASED  0xFF            /* an unprogrammed byte */
 #define LOAD_FILE_MAX  (2 * VMUE_FLASH_SIZE)   /* the largest file read (a whole .VMU is 128 KB) */
 #define VMS_DESC       0x10    /* VMS header: the long description (shown in the file list) */
-#define VMS_DESC_LEN   32
 /* VMI file (the VMS's companion: its description and VMU file entry) */
-#define VMI_DESC       0x04    /* VMS_DESC_LEN characters: the description */
+#define VMI_DESC       0x04    /* VMUE_DESC_LEN characters: the description */
 #define VMI_FILENAME   0x58    /* VMU_FILENAME_SIZE characters: the VMU file name */
 #define VMI_MODE       0x64    /* 16 bits: VMI_MODE_* */
 #define VMI_SIZE       0x6C    /* a complete VMI */
 #define VMI_MODE_NOCOPY  0x01  /* copy protected */
 #define VMI_MODE_GAME    0x02  /* a game (else a data file) */
 #define BIOS_MAX    10
-static struct { uint8_t *data; char from[64]; char ver[40]; } g_bioses[BIOS_MAX];
+#define BIOS_VER_LEN   40      /* "v1.005 (1999/10/26)", with room to spare */
+static struct { uint8_t *data; char from[64]; char ver[BIOS_VER_LEN]; } g_bioses[BIOS_MAX];
 static int        g_nbios;
 static int        g_bios_sel;        /* 0 = built-in/HLE, i = g_bioses[i - 1]; for the next start */
 static int        g_bios_auto;       /* the default: 0 = built-in/HLE, else the embedded dump */
@@ -313,24 +313,24 @@ static void read_description(vms_file *vf)
     {
         vmue_dci_info info;
         n = load_program(vf->path, &data, &info);
-        if (n >= (long)info.header_block * VMUE_BLOCK_SIZE + VMS_DESC + VMS_DESC_LEN)
-            memcpy(vf->desc, data + info.header_block * VMUE_BLOCK_SIZE + VMS_DESC, VMS_DESC_LEN);
-        n = VMI_DESC + VMS_DESC_LEN;        /* desc is filled: clean it below */
+        if (n >= (long)info.header_block * VMUE_BLOCK_SIZE + VMS_DESC + VMUE_DESC_LEN)
+            memcpy(vf->desc, data + info.header_block * VMUE_BLOCK_SIZE + VMS_DESC, VMUE_DESC_LEN);
+        n = VMI_DESC + VMUE_DESC_LEN;        /* desc is filled: clean it below */
     }
     else
     {
         vmi_path_of(vf->path, vmi, sizeof vmi);
         n = load_file(vmi, &data);
-        if (n >= VMI_DESC + VMS_DESC_LEN)
-            memcpy(vf->desc, data + VMI_DESC, VMS_DESC_LEN);
+        if (n >= VMI_DESC + VMUE_DESC_LEN)
+            memcpy(vf->desc, data + VMI_DESC, VMUE_DESC_LEN);
     }
-    if (n >= VMI_DESC + VMS_DESC_LEN)
+    if (n >= VMI_DESC + VMUE_DESC_LEN)
     {
-        vf->desc[VMS_DESC_LEN] = 0;
-        for (i = 0; i < VMS_DESC_LEN; i++)
+        vf->desc[VMUE_DESC_LEN] = 0;
+        for (i = 0; i < VMUE_DESC_LEN; i++)
             if (vf->desc[i] && (vf->desc[i] < 32 || vf->desc[i] > 126))
                 vf->desc[i] = ' ';
-        for (i = VMS_DESC_LEN - 1; i >= 0 && (vf->desc[i] == ' ' || vf->desc[i] == 0); i--)
+        for (i = VMUE_DESC_LEN - 1; i >= 0 && (vf->desc[i] == ' ' || vf->desc[i] == 0); i--)
             vf->desc[i] = 0;
     }
     free(data);
@@ -2144,7 +2144,7 @@ static void tv_filter_poll(void)
 #define SET_CARD         7
 #define SET_BIOS         8
 #define SET_BIOS_VER     9
-#define SET_BIOS_VER_LEN 40
+#define SET_BIOS_VER_LEN BIOS_VER_LEN
 #define SET_LEN          (SET_BIOS_VER + SET_BIOS_VER_LEN)
 #define SET_FORMAT       1       /* SET_VERSION */
 #define SET_BIOS_DEFAULT 0       /* SET_BIOS */
