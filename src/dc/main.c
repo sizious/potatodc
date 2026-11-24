@@ -2606,7 +2606,7 @@ static void confirm_question(int item, char *buf, size_t size)
         snprintf(buf, size, "Stop \001%s\001 and start the BIOS?", g_cur.desc);
         break;
     case CONFIRM_MODE:                      /* short: the program's name can be long */
-        snprintf(buf, size, "\001%s\001 is quitting (MODE). Confirm?", g_cur.desc);
+        snprintf(buf, size, "MODE was pressed: quit \001%s\001?", g_cur.desc);
         break;
     case CONFIRM_HLE:                       /* the built-in BIOS has no menus to run */
         snprintf(buf, size, "Stop the Sega BIOS and use the built-in one?");
