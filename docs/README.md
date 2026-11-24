@@ -46,6 +46,7 @@ The technical documentation is organized into focused topical guides:
 | `test/vmubatch.c` | Automated batch test runner: executes test suites headless with single-line status summaries | [TESTING.md](TESTING.md) |
 | `test/vmutrace.c` | Diagnostic profiler: logs instruction, SFR, stack, and BIOS execution traces | [TESTING.md](TESTING.md) |
 | `test/hletest.c` | Unit test suite validating BIOS HLE routines against official disassembly behavior | [TESTING.md](TESTING.md) |
+| `test/testcfg.h` | What the PC test tools share: frame rate, sound settings, the fixed test date, quartz ticks per frame | [TESTING.md](TESTING.md) |
 | `tools/png2pvr.py` | Bidirectional converter between PNG and Sega PVR texture formats | [themes/README.md](../themes/README.md) |
 | `tools/stage_theme.sh` | Prepares and converts theme assets for embedding into the romdisk | [themes/README.md](../themes/README.md) |
 | `tools/vms2dci.py` | Bidirectional converter between VMS (+VMI) and DCI formats (`-d`) | [EMULATION.md](EMULATION.md) |

@@ -12,6 +12,15 @@ from png2pvr import read_png, read_pvr, write_png
 src, out = sys.argv[1], sys.argv[2]
 fw, fh, font = read_pvr(src) if src.lower().endswith('.pvr') else read_png(src)
 
+# The font atlas (as in make_font.py and src/dc/theme.c FONT_*)
+FONT_TEX, PITCH, FIRST = 512, 24, 32        # 24x24 cells from code 32
+COLS = FONT_TEX // PITCH                    # 21 per row
+CELL = 18                                   # a glyph (16) and its edge
+
+ICON = 32                                   # BTN_*.png: ICON x ICON
+LETTER_X, LETTER_Y = 8, 9                   # where the letter goes in the icon
+OPAQUE = 96                                 # atlas pixels above this alpha are copied
+
 BODY, EDGE, LIGHT = (150, 146, 160), (90, 86, 100), (205, 200, 214)
 
 def inside(x, y):
@@ -25,19 +34,19 @@ def inside(x, y):
     return True
 
 for letter in 'LR':
-    px = [(0, 0, 0, 0)] * (32 * 32)
-    for y in range(32):
-        for x in range(32):
+    px = [(0, 0, 0, 0)] * (ICON * ICON)
+    for y in range(ICON):
+        for x in range(ICON):
             if inside(x, y):
                 edge = not all(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                px[y * 32 + x] = (EDGE if edge else LIGHT if y < 12 else BODY) + (255,)
-    idx = ord(letter) - 32
-    gx, gy = (idx % 21) * 24, (idx // 21) * 24
-    for y in range(18):
-        for x in range(18):
+                px[y * ICON + x] = (EDGE if edge else LIGHT if y < 12 else BODY) + (255,)
+    idx = ord(letter) - FIRST
+    gx, gy = (idx % COLS) * PITCH, (idx // COLS) * PITCH
+    for y in range(CELL):
+        for x in range(CELL):
             r, g, b, a = font[(gy + y) * fw + gx + x]
-            if a > 96:
-                px[(9 + y) * 32 + 8 + x] = (r, g, b, 255)
+            if a > OPAQUE:
+                px[(LETTER_Y + y) * ICON + LETTER_X + x] = (r, g, b, 255)
     path = os.path.join(out, 'BTN_%s.png' % letter)
-    write_png(path, 32, 32, px)
+    write_png(path, ICON, ICON, px)
     print(path)

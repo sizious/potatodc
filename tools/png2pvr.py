@@ -87,17 +87,32 @@ def twiddle(x, y):
         bit += 1
     return i
 
-PIX = {0: 'ARGB1555', 1: 'RGB565', 2: 'ARGB4444'}
+# The PVRT header (src/dc/theme.c PVRT_*): 'PVRT', u32 length, then
+# pixel format, data format, 0, width, height; the pixels at PVRT_HEADER.
+# Before it, DOSPVR's 'GBIX' block: u32 length GBIX_LEN, then that many bytes.
+PVRT_FIELDS = 8
+PVRT_HEADER = 16
+GBIX_LEN = 8
+PIX_ARGB1555, PIX_RGB565, PIX_ARGB4444 = 0, 1, 2
+DATA_TWIDDLED, DATA_TWIDDLED_MIPMAPS, DATA_RECT = 1, 2, 9
+PIX = {PIX_ARGB1555: 'ARGB1555', PIX_RGB565: 'RGB565', PIX_ARGB4444: 'ARGB4444'}
+
+# What PotatoDC loads (src/dc/theme.c)
+SCREEN = (640, 480)            # a background drawn 1:1 ...
+BG_TEX = (1024, 512)           # ... from this texture
+BG_SQUARE = (256, 512, 1024)   # or a square one, stretched
+FONT_TEX = 512                 # the font atlas: FONT_TEX x FONT_TEX
+ICON_SIZES = (8, 16, 32, 64, 128)
 
 def enc(p, fmt):
     r, g, b, a = p
-    if fmt == 1: return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
-    if fmt == 2: return (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
+    if fmt == PIX_RGB565: return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+    if fmt == PIX_ARGB4444: return (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
     return (1 << 15 if a >= 128 else 0) | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
 
 def dec(v, fmt):
-    if fmt == 1: return ((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31, 255)
-    if fmt == 2: return ((v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17, (v >> 12) * 17)
+    if fmt == PIX_RGB565: return ((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31, 255)
+    if fmt == PIX_ARGB4444: return ((v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17, (v >> 12) * 17)
     return ((v >> 10 & 31) * 255 // 31, (v >> 5 & 31) * 255 // 31, (v & 31) * 255 // 31, 255 if v >> 15 else 0)
 
 def write_pvr(path, tw, th, texels, fmt, twiddled):
@@ -106,16 +121,16 @@ def write_pvr(path, tw, th, texels, fmt, twiddled):
     for y in range(th):
         for x in range(tw):
             out[twiddle(x, y) if twiddled else y * tw + x] = enc(texels(x, y), fmt)
-    body = struct.pack('<BBHHH', fmt, 1 if twiddled else 9, 0, tw, th) + struct.pack('<%dH' % len(out), *out)
-    open(path, 'wb').write(b'GBIX' + struct.pack('<II', 8, 0) + b'\0' * 4 + b'PVRT' + struct.pack('<I', len(body)) + body)
+    body = struct.pack('<BBHHH', fmt, DATA_TWIDDLED if twiddled else DATA_RECT, 0, tw, th) + struct.pack('<%dH' % len(out), *out)
+    open(path, 'wb').write(b'GBIX' + struct.pack('<I', GBIX_LEN) + b'\0' * GBIX_LEN + b'PVRT' + struct.pack('<I', len(body)) + body)
     print('%s: %dx%d %s %s' % (path, tw, th, PIX[fmt], 'twiddled' if twiddled else 'rectangle'))
 
 def read_pvr(path):
     d = open(path, 'rb').read()
     p = d.find(b'PVRT')
-    fmt, datafmt, _, w, h = struct.unpack('<BBHHH', d[p + 8:p + 16])
-    v = struct.unpack('<%dH' % (w * h), d[p + 16:p + 16 + w * h * 2])
-    tw = datafmt in (1, 2)
+    fmt, datafmt, _, w, h = struct.unpack('<BBHHH', d[p + PVRT_FIELDS:p + PVRT_HEADER])
+    v = struct.unpack('<%dH' % (w * h), d[p + PVRT_HEADER:p + PVRT_HEADER + w * h * 2])
+    tw = datafmt in (DATA_TWIDDLED, DATA_TWIDDLED_MIPMAPS)
     return w, h, [dec(v[twiddle(x, y) if tw else y * w + x], fmt) for y in range(h) for x in range(w)]
 
 # ---------------------------------------------------------------- main ------
@@ -132,17 +147,17 @@ def main():
     w, h, px = read_png(src)
     get = lambda x, y: px[y * w + x] if x < w and y < h else (0, 0, 0, 0)
     if mode == 'icon':
-        if w != h or w not in (8, 16, 32, 64, 128):
+        if w != h or w not in ICON_SIZES:
             sys.exit('%s: an icon must be square, 8 to 128 px (power of two), not %dx%d' % (src, w, h))
-        write_pvr(dst, w, h, get, 2, True)
+        write_pvr(dst, w, h, get, PIX_ARGB4444, True)
     elif mode == 'font':
-        if (w, h) != (512, 512):
+        if (w, h) != (FONT_TEX, FONT_TEX):
             sys.exit('%s: the font atlas must be 512x512 (Manifest layout: 24x24 cells, codes 32-255)' % src)
-        write_pvr(dst, 512, 512, get, 2, True)
-    elif (w, h) == (640, 480):
-        write_pvr(dst, 1024, 512, get, 1, False)           # drawn 1:1, the rest unused
-    elif w == h and w in (256, 512, 1024):
-        write_pvr(dst, w, h, get, 1, True)                 # stretched over the screen
+        write_pvr(dst, FONT_TEX, FONT_TEX, get, PIX_ARGB4444, True)
+    elif (w, h) == SCREEN:
+        write_pvr(dst, BG_TEX[0], BG_TEX[1], get, PIX_RGB565, False)   # drawn 1:1, the rest unused
+    elif w == h and w in BG_SQUARE:
+        write_pvr(dst, w, h, get, PIX_RGB565, True)        # stretched over the screen
     else:
         sys.exit('%s: background must be 640x480 (1:1) or a square 256/512/1024 (stretched), not %dx%d' % (src, w, h))
 

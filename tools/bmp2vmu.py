@@ -12,6 +12,13 @@ import struct
 import sys
 
 W, H = 48, 32
+ROW_BYTES = W // 8                  # 1 bit per pixel
+
+# BMP: a 14-byte file header, then the info header (BITMAPINFOHEADER: 40 bytes)
+BMP_PIXELS = 10                     # u32: where the pixels start
+BMP_INFO = 14                       # the info header: size, width, height, ...
+BMP_COLORS = 46                     # u32: palette entries (0: 1 << bpp)
+BMP_MIN = 54                        # both headers
 
 
 def fail(msg):
@@ -22,10 +29,10 @@ def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     data = open(sys.argv[1], "rb").read()
-    if data[:2] != b"BM" or len(data) < 54:
+    if data[:2] != b"BM" or len(data) < BMP_MIN:
         fail("not a BMP file")
-    offset = struct.unpack_from("<I", data, 10)[0]
-    hsize, w, h, planes, bpp, comp = struct.unpack_from("<IiiHHI", data, 14)
+    offset = struct.unpack_from("<I", data, BMP_PIXELS)[0]
+    hsize, w, h, planes, bpp, comp = struct.unpack_from("<IiiHHI", data, BMP_INFO)
     top_down = h < 0
     h = abs(h)
     if (w, h) != (W, H):
@@ -36,8 +43,8 @@ def main():
 
     palette = []
     if bpp <= 8:
-        ncol = struct.unpack_from("<I", data, 46)[0] or (1 << bpp)
-        base = 14 + hsize
+        ncol = struct.unpack_from("<I", data, BMP_COLORS)[0] or (1 << bpp)
+        base = BMP_INFO + hsize
         for i in range(ncol):
             b, g, r = data[base + 4 * i:base + 4 * i + 3]
             palette.append((r, g, b))
@@ -56,7 +63,7 @@ def main():
                 p = row + x * (bpp // 8)
                 b, g, r = data[p:p + 3]
             if r * 299 + g * 587 + b * 114 < 128 * 1000:     # dark: on
-                out[y * 6 + x // 8] |= 0x80 >> (x % 8)
+                out[y * ROW_BYTES + x // 8] |= 0x80 >> (x % 8)
     open(sys.argv[2], "wb").write(out)
     print("%s: %dx%d, %d pixels on" % (sys.argv[2], W, H, sum(bin(v).count("1") for v in out)))
 

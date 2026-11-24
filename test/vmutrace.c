@@ -10,6 +10,7 @@
 #include <string.h>
 #include "../src/core/vmu.h"
 #include "hostdci.h"
+#include "testcfg.h"
 
 #define BIOS_CALLS      VMUE_BIOS_FM_WRT_EX  /* the BIOS services: $100-$1FF */
 #define BIOS_CALLS_END  0x200
@@ -17,11 +18,11 @@
 static vmue_state g_vmu;
 
 static unsigned long op_count[256];
-static unsigned char pc_seen[65536];
+static unsigned char pc_seen[VMUE_ROM_SIZE];   /* the 64 KB code space */
 static unsigned long sfr_r[VMUE_SFR_COUNT], sfr_w[VMUE_SFR_COUNT];
 static unsigned char sfr_vals[VMUE_SFR_COUNT][256];
 static unsigned long xram_gap_r, xram_gap_w, xbnk_bad;
-static int sp_min = 255, sp_max = 0;
+static int sp_min = VMUE_RAM_SIZE - 1, sp_max = 0;   /* SP: a RAM address */
 static vmue_u32 vms_size;
 static unsigned long exec_past_end, exec_bank1, exec_rom;
 static unsigned long rom_entry[BIOS_CALLS_END]; /* BIOS entry points reached (ROM bank) */
@@ -129,15 +130,13 @@ int main(int argc, char **argv)
     }
     vms_size = host_dci_to_vms(argv[1], buf, vms_size);
     vmue_load_game(&g_vmu, buf, vms_size);
-    frames = (long)(secs * 60);
+    frames = (long)(secs * TEST_FPS);
     for (i = 0; i < frames && g_vmu.status == VMUE_RUNNING; i++)
     {
-        vmue_u32 t;
-        frac += 32768; t = frac / 60; frac -= t * 60;
-        vmue_run(&g_vmu, t);
+        vmue_run(&g_vmu, test_frame_ticks(&frac));
     }
 
-    printf("== %s, %.0f s, status %d\n", argv[1], i / 60.0, g_vmu.status);
+    printf("== %s, %.0f s, status %d\n", argv[1], i / (double)TEST_FPS, g_vmu.status);
     {
         int e, any = 0;
         for (e = BIOS_CALLS; e < BIOS_CALLS_END; e++)
@@ -163,7 +162,7 @@ int main(int argc, char **argv)
         for (k = 0, per_name_total = 0; k < nn; k++) printf(" %s:%lu", names[k], cnt[k]);
         printf("\n");
     }
-    for (b = 0, n = 0; b < 65536; b++) n += pc_seen[b];
+    for (b = 0, n = 0; b < VMUE_ROM_SIZE; b++) n += pc_seen[b];
     printf("distinct PCs run: %d (file %lu bytes), past end of file: %lu, bank1: %lu, ROM(HLE): %lu\n",
            n, (unsigned long)vms_size, exec_past_end, exec_bank1, exec_rom);
     printf("stack SP range: %02X-%02X\n", sp_min, sp_max);
@@ -187,7 +186,7 @@ int main(int argc, char **argv)
     if (argc > 3)   /* listing */
     {
         int pc;
-        for (pc = 0; pc < 65536; pc++)
+        for (pc = 0; pc < VMUE_ROM_SIZE; pc++)
         {
             int b0, b1, b2, lo, d9, size = 2;
             char ops[64];

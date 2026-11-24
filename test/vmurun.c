@@ -18,6 +18,7 @@
 #include <time.h>
 #include "../src/core/vmu.h"
 #include "hostdci.h"
+#include "testcfg.h"
 
 static vmue_state g_vmu;
 
@@ -207,24 +208,24 @@ int main(int argc, char **argv)
         vmue_init(&g_vmu, ok ? bios : 0);
         if (ok) printf("bios            : %s\n", bp);
     }
-    vmue_audio_config(&g_vmu, 22050, 8000);
+    vmue_audio_config(&g_vmu, TEST_AUDIO_RATE, TEST_AUDIO_VOLUME);
     if (!size || getenv("BIOS_BOOT"))
     {
         /* BIOS: an empty VMU; BIOS_BOOT=1 with a .vmu image: that image */
         if (size == VMUE_FLASH_SIZE)
             memcpy(g_vmu.flash, vms, VMUE_FLASH_SIZE);
         else
-            vmue_format_flash(&g_vmu, 2026, 11, 15, 12, 0, 0);
+            vmue_format_flash(&g_vmu, TEST_DATE);
         if (vmue_boot_bios(&g_vmu) != 0) { fprintf(stderr, "BIOS mode needs VMU_BIOS=dump.bin\n"); return 1; }
     }
     else
     {
     size = (long)host_dci_to_vms(argv[1], vms, (vmue_u32)size);
     if (vmue_load_game(&g_vmu, vms, (vmue_u32)size) != 0) { fprintf(stderr, "file too big\n"); return 1; }
-    vmue_set_date(&g_vmu, 2026, 11, 15, 12, 0, 0);
+    vmue_set_date(&g_vmu, TEST_DATE);
     }
 
-    frames = (int)(seconds * 60.0);
+    frames = (int)(seconds * TEST_FPS);
     shots = (frames + every - 1) / every;
     cell_w = VMUE_LCD_W * scale + 4;
     cell_h = VMUE_LCD_H * scale + 4;
@@ -232,7 +233,7 @@ int main(int argc, char **argv)
     sh = ((shots + cols - 1) / cols) * cell_h;
     sheet = (unsigned char *)malloc((size_t)sw * sh);
     memset(sheet, 40, (size_t)sw * sh);
-    audio_cap = (unsigned long)(seconds * 22050.0) + 4096;
+    audio_cap = (unsigned long)(seconds * TEST_AUDIO_RATE) + 4096;
     audio = (short *)malloc(audio_cap * sizeof(short));
     memset(prev, 0xAA, sizeof prev);
 
@@ -257,10 +258,7 @@ int main(int argc, char **argv)
             p++;
         }
 
-        /* 32768 / 60 = 546.133... */
-        frac += 32768;
-        ticks = frac / 60;
-        frac -= ticks * 60;
+        ticks = test_frame_ticks(&frac);
         vmue_run(&g_vmu, ticks);
 
         {
@@ -304,9 +302,9 @@ int main(int argc, char **argv)
     sprintf(name, "%s.png", prefix);
     write_png(name, sheet, sw, sh);
     sprintf(name, "%s.wav", prefix);
-    write_wav(name, audio, audio_n, 22050);
+    write_wav(name, audio, audio_n, TEST_AUDIO_RATE);
 
-    printf("frames run      : %d (%.1f s emulated, %.3f s host)\n", f, f / 60.0, (double)(t1 - t0) / CLOCKS_PER_SEC);
+    printf("frames run      : %d (%.1f s emulated, %.3f s host)\n", f, f / (double)TEST_FPS, (double)(t1 - t0) / CLOCKS_PER_SEC);
     printf("distinct frames : %d\n", distinct);
     printf("final pc        : %04X bank %d  status %d\n", g_vmu.pc, g_vmu.bank, g_vmu.status);
     printf("cpu clock frames: quartz %lu, RC/12 %lu, RC/6 %lu, CF %lu\n", hz_seen[0], hz_seen[1], hz_seen[2], hz_seen[3]);

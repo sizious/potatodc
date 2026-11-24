@@ -15,6 +15,14 @@
 #include <string.h>
 #include "../src/core/vmu.h"
 #include "hostdci.h"
+#include "testcfg.h"
+
+/* The input sequence (frames): */
+#define INPUT_START   (2 * TEST_FPS)         /* idle for 2 s */
+#define INPUT_PERIOD  (3 * TEST_FPS)         /* then every 3 s: */
+#define PRESS_FRAMES  (TEST_FPS / 5)         /*   A for 0.2 s, */
+#define DPAD_AT       (3 * TEST_FPS / 2)     /*   a D-pad direction 1.5 s later, as long */
+#define AUDIO_FLOOR   200                    /* |sample| above this: audible */
 
 static vmue_state vmu;
 static vmue_u8 bios[VMUE_ROM_SIZE];
@@ -54,8 +62,9 @@ int main(int argc, char **argv)
     {
         FILE *f = fopen(argv[a], "rb");
         long n;
-        int frame, frames = seconds * 60, nseen = 0, changing = 0, blank = 0, last_change = 0;
+        int frame, frames = seconds * TEST_FPS, nseen = 0, changing = 0, blank = 0, last_change = 0;
         unsigned long prev = 0;
+        vmue_u32 frac;
         unsigned long audio_nz = 0, audio_all = 0;
         vmue_u8 lcd[VMUE_LCD_BYTES];
         static vmue_s16 pcm[4096];
@@ -67,27 +76,29 @@ int main(int argc, char **argv)
         fclose(f);
 
         vmue_init(&vmu, bios_path ? bios : NULL);
-        vmue_audio_config(&vmu, 22050, 8000);
+        vmue_audio_config(&vmu, TEST_AUDIO_RATE, TEST_AUDIO_VOLUME);
         n = (long)host_dci_to_vms(argv[a], vms, (vmue_u32)n);
         if (vmue_load_game(&vmu, vms, (vmue_u32)n) != 0)
         {
             printf("TOOBIG\t-\t-\t-\t-\t-\t-\t-\t%s\n", name);
             continue;
         }
-        vmue_set_date(&vmu, 2026, 11, 17, 12, 0, 0);
+        vmue_set_date(&vmu, TEST_DATE);
 
+        frac = 0;
         for (frame = 0; frame < frames && vmu.status == VMUE_RUNNING; frame++)
         {
-            int t = frame % 180, i;
+            int t = frame % INPUT_PERIOD, i;
             unsigned long h;
             vmue_u8 btn = 0;
-            if (frame >= 120)
+            if (frame >= INPUT_START)
             {
-                if (t < 12) btn = VMUE_BTN_A;
-                else if (t >= 90 && t < 102) btn = (vmue_u8)(1 << ((frame / 180) & 3));   /* D-pad */
+                if (t < PRESS_FRAMES) btn = VMUE_BTN_A;
+                else if (t >= DPAD_AT && t < DPAD_AT + PRESS_FRAMES)
+                    btn = (vmue_u8)(1 << ((frame / INPUT_PERIOD) & 3));   /* D-pad: up, down, left, right */
             }
             vmue_set_buttons(&vmu, btn);
-            vmue_run(&vmu, (frame % 3 == 2) ? 547 : 546);
+            vmue_run(&vmu, test_frame_ticks(&frac));
             vmue_get_lcd(&vmu, lcd);
             h = hash_lcd(lcd);
             if (frame > 0 && h != prev) { changing++; last_change = frame; }
@@ -100,7 +111,7 @@ int main(int argc, char **argv)
             {
                 vmue_u32 k, m = vmue_audio_read(&vmu, pcm, 4096);
                 if (!m) break;
-                for (k = 0; k < m; k++) if (pcm[k] > 200 || pcm[k] < -200) audio_nz++;
+                for (k = 0; k < m; k++) if (pcm[k] > AUDIO_FLOOR || pcm[k] < -AUDIO_FLOOR) audio_nz++;
                 audio_all += m;
             }
         }
@@ -108,7 +119,7 @@ int main(int argc, char **argv)
                vmu.status == VMUE_RUNNING ? "RUN" : vmu.status == VMUE_EXITED ? "EXIT" : "BADCALL",
                vmu.status == VMUE_BAD_BIOS_CALL ? vmu.bad_call_pc : 0,
                vmue_looks_like_game(vms, (vmue_u32)n) ? "game" : "data?",
-               last_change / 60.0, nseen,
+               last_change / (double)TEST_FPS, nseen,
                frame ? changing * 100 / frame : 0, frame ? blank * 100 / frame : 0,
                audio_all ? (int)(audio_nz * 100 / audio_all) : 0, (unsigned long)vmu.flash_writes, name);
         fflush(stdout);

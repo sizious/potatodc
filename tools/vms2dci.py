@@ -15,6 +15,24 @@ bytes reversed.
 """
 import os, struct, sys, time
 
+# VMU file system values (src/core/vmu.h)
+BLOCK = 512                             # VMUE_BLOCK_SIZE
+NAME_LEN = 12                           # VMUE_NAME_LEN
+FILE_DATA, FILE_GAME = 0x33, 0xCC       # VMUE_FILE_DATA / VMUE_FILE_GAME
+COPY_PROTECTED = 0xFF                   # VMUE_COPY_PROTECTED
+
+# DCI = a 32-byte directory entry (VMUE_DIRENT_*), then the blocks
+DIRENT_SIZE = 32
+DIRENT_TYPE = 0x00
+DIRENT_NAME = 0x04
+DIRENT_BLOCKS = 0x18
+DIRENT = '<BBH12s8sHH4x'                # type, copy, first block, name, date, blocks, header block
+
+# VMI fields (as in src/dc/main.c)
+VMI_FILENAME = 0x58                     # NAME_LEN characters
+VMI_MODE = 0x64                         # 16 bits:
+VMI_MODE_NOCOPY, VMI_MODE_GAME = 0x01, 0x02
+
 def bcd(v):
     return (v // 10) << 4 | (v % 10)
 
@@ -59,30 +77,30 @@ def to_dci(src, dst, name=None, kind=None):
         vmi = os.path.splitext(src)[0] + '.vmi'
     if os.path.exists(vmi):
         v = open(vmi, 'rb').read()
-        name = name or v[0x58:0x64].decode('latin1').rstrip('\0 ')
-        mode = v[0x64] | v[0x65] << 8
-        kind = kind or ('game' if mode & 2 else 'data')
-        copy_protect = 0xFF if mode & 1 else 0
-    name = (name or os.path.splitext(os.path.basename(src))[0]).upper()[:12]
+        name = name or v[VMI_FILENAME:VMI_FILENAME + NAME_LEN].decode('latin1').rstrip('\0 ')
+        mode = v[VMI_MODE] | v[VMI_MODE + 1] << 8
+        kind = kind or ('game' if mode & VMI_MODE_GAME else 'data')
+        copy_protect = COPY_PROTECTED if mode & VMI_MODE_NOCOPY else 0
+    name = (name or os.path.splitext(os.path.basename(src))[0]).upper()[:NAME_LEN]
     kind = kind or ('game' if looks_like_game(vms) else 'data')
-    blocks = (len(vms) + 511) // 512
-    vms += b'\0' * (blocks * 512 - len(vms))
+    blocks = (len(vms) + BLOCK - 1) // BLOCK
+    vms += b'\0' * (blocks * BLOCK - len(vms))
     t = time.localtime()
     stamp = bytes(bcd(x) for x in (t.tm_year // 100, t.tm_year % 100, t.tm_mon, t.tm_mday,
                                    t.tm_hour, t.tm_min, t.tm_sec, t.tm_wday))
-    head = struct.pack('<BBH12s8sHH4x', 0xCC if kind == 'game' else 0x33, copy_protect, 0,
-                       name.encode('latin1').ljust(12, b' '), stamp, blocks, 1 if kind == 'game' else 0)
+    head = struct.pack(DIRENT, FILE_GAME if kind == 'game' else FILE_DATA, copy_protect, 0,
+                       name.encode('latin1').ljust(NAME_LEN, b' '), stamp, blocks, 1 if kind == 'game' else 0)
     open(dst, 'wb').write(head + swap4(vms))
     print('%s: %s %-12s %d blocks' % (dst, kind, name, blocks))
 
 def from_dci(src, dst):
     d = open(src, 'rb').read()
-    if len(d) < 32 + 512 or d[0] not in (0x33, 0xCC):
+    if len(d) < DIRENT_SIZE + BLOCK or d[DIRENT_TYPE] not in (FILE_DATA, FILE_GAME):
         sys.exit('%s: not a DCI file' % src)
-    blocks = d[0x18] | d[0x19] << 8
-    open(dst, 'wb').write(swap4(d[32:32 + blocks * 512]))
-    print('%s: %s %s %d blocks' % (dst, 'game' if d[0] == 0xCC else 'data',
-                                   d[4:16].decode('latin1').rstrip(), blocks))
+    blocks = d[DIRENT_BLOCKS] | d[DIRENT_BLOCKS + 1] << 8
+    open(dst, 'wb').write(swap4(d[DIRENT_SIZE:DIRENT_SIZE + blocks * BLOCK]))
+    print('%s: %s %s %d blocks' % (dst, 'game' if d[DIRENT_TYPE] == FILE_GAME else 'data',
+                                   d[DIRENT_NAME:DIRENT_NAME + NAME_LEN].decode('latin1').rstrip(), blocks))
 
 if __name__ == '__main__':
     a = sys.argv[1:]

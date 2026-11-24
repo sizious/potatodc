@@ -11,6 +11,8 @@
 static vmue_state vmu;
 static int fails;
 
+#define TEST_PC  0x1000          /* where step1() puts its instruction, in flash */
+
 #define CHECK(cond, what) do { if (!(cond)) { printf("FAIL: %s\n", what); fails++; } else printf("ok:   %s\n", what); } while (0)
 
 /* Call a BIOS entry the way a program does: from bank 1 RAM, EXT.0 flipped to ROM. */
@@ -30,17 +32,17 @@ static void load(int blocks)
     static vmue_u8 vms[VMUE_GAME_AREA];
     memset(vms, 0x11, sizeof vms);
     vmue_init(&vmu, NULL);
-    vmue_load_game(&vmu, vms, (vmue_u32)blocks * 512);
+    vmue_load_game(&vmu, vms, (vmue_u32)blocks * VMUE_BLOCK_SIZE);
 }
 
-/* Run one 2-byte instruction from flash $1000 (interrupts off) */
+/* Run one 2-byte instruction from flash TEST_PC (interrupts off) */
 static void step1(vmue_u8 b0, vmue_u8 b1)
 {
-    vmu.flash[0x1000] = b0;
-    vmu.flash[0x1001] = b1;
+    vmu.flash[TEST_PC] = b0;
+    vmu.flash[TEST_PC + 1] = b1;
     vmu.sfr[SFR_IE] = 0;
     vmu.bank = VMUE_BANK_FLASH0;
-    vmu.pc = 0x1000;
+    vmu.pc = TEST_PC;
     vmue_step(&vmu);
 }
 
@@ -137,7 +139,7 @@ int main(void)
         vmu.sfr[SFR_SP] = 0x80;
         vmu.sfr[SFR_ACC] = 0;
         step1(0x71, 0x00);
-        CHECK(vmu.sfr[SFR_ACC] == 0xFF && vmu.sfr[SFR_SP] == 0x7F && vmu.pc == 0x1002,
+        CHECK(vmu.sfr[SFR_ACC] == 0xFF && vmu.sfr[SFR_SP] == 0x7F && vmu.pc == TEST_PC + 2,
               "POP without a PUSH: A = stack top, SP - 1, next instruction");
     }
 

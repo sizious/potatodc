@@ -3554,11 +3554,12 @@ int main(int argc, char **argv)
             {
                 static const uint32_t pad[4] = { CONT_DPAD_UP, CONT_DPAD_DOWN, CONT_DPAD_LEFT, CONT_DPAD_RIGHT };
                 static int f = 0;
-                int t = ++f % 180;
-                if (f >= 120)
+                enum { START = 120, PERIOD = 180, PRESS = 12, DPAD = 90 };   /* frames: 2 s, 3 s, 0.2 s, 1.5 s */
+                int t = ++f % PERIOD;
+                if (f >= START)
                 {
-                    if (t < 12) btn |= CONT_A;
-                    else if (t >= 90 && t < 102) btn |= pad[(f / 180) & 3];
+                    if (t < PRESS) btn |= CONT_A;
+                    else if (t >= DPAD && t < DPAD + PRESS) btn |= pad[(f / PERIOD) & 3];
                 }
             }
 #endif
