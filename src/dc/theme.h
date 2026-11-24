@@ -22,7 +22,7 @@
  *               (optional: MAIN is then used exclusively for gameplay)
  *   ABOUT.PVR   Background for About screen (optional: falls back to MENU or MAIN)
  *   BTN_*.PVR   Button icons                THEME.INI   Layout and color definitions
- *   SPLASH.PVR  Splash screen (normal mode)
+ *   SPLASH.PVR  Splash screen (not in a build with GinBoot)
  *   ABOUT.TXT   Additional text appended to About screen credits
  * See themes/README.md.
  */

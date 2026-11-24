@@ -4,21 +4,23 @@
  *
  * Two modes, chosen at start-up:
  *
- *   standalone  the romdisk holds a .VMS (make VMS=...): it starts at once,
- *               no file browser. R trigger = copy it to a real VMU. START or
- *               the program's own exit leave PotatoDC.
- *   normal      empty romdisk: a file browser over /cd, /pc (dcload), /sd and
- *               /ide. Y = copy the selected file to a real VMU.
+ *   standalone  one program, started at once, no file browser: the one in
+ *               the romdisk (make VMS=...), or a file on the disc (a Ginsu
+ *               argument, make PROGRAM=..., or named like the binary; see
+ *               find_external).
+ *   normal      a file browser over /cd, /pc (dcload), /sd and /ide;
+ *               Y = Run BIOS when a Sega BIOS is chosen.
  *
- * Leaving PotatoDC starts GinBoot when the build embeds it (make GINBOOT=...),
- * else returns to dcload if attached, else to the BIOS menu (platform.c).
+ * START opens the menu in both (Copy to VMU, Sound, TV filter, VMU, BIOS,
+ * Reset, About, Exit...). Leaving PotatoDC starts GinBoot when the build
+ * embeds it (make GINBOOT=...), else returns to dcload if attached, else to
+ * the BIOS menu (platform.c).
  *
- * Playing: D-pad = VMU D-pad, A = A, B = B, X = MODE, Y = SLEEP,
- *          L trigger = sound on/off.
+ * Playing: D-pad = VMU D-pad, A = A, B = B, X = SLEEP, Y = MODE.
  *
- * The VMU screen is drawn 8x on the TV with a little LCD persistence (VMU
- * demos flicker pixels to fake grey shades) and is mirrored to a real VMU
- * plugged in controller port A, if there is one.
+ * The VMU screen is drawn large on the TV with a little LCD persistence (VMU
+ * demos flicker pixels to fake grey shades) and is mirrored to the real VMUs
+ * in the controllers' first slots (A1-D1).
  */
 #include <kos.h>
 #include <dirent.h>
@@ -140,7 +142,7 @@ static uint8_t    g_sent_ok[4];                     /* g_sent_bits[port] is on t
 static uint64_t   g_last_vmu_send;
 
 static snd_stream_hnd_t g_stream = SND_STREAM_INVALID;
-static volatile int g_muted;        /* X in the browser, L trigger while playing */
+static volatile int g_muted;        /* menu: Sound */
 static int16_t    g_abuf[AUDIO_BUF_BYTES / 2] __attribute__((aligned(32)));
 
 /* end-of-copy beep, mixed in by audio_cb() */
@@ -352,7 +354,6 @@ static void make_file(vms_file *vf, const char *dir, const char *name)
     read_description(vf);
 }
 
-/* Standalone mode: the first .VMS in the romdisk. */
 /*
  * Look for official BIOS dumps named VMU_BIOS.BIN, at the root and in a
  * BIOS folder of: the romdisk (make BIOS=... puts it at its root), then, in
@@ -560,6 +561,7 @@ static int find_external(vms_file *vf)
     return find_program_file(vf, path, "named like the binary");
 }
 
+/* Standalone mode: the first program in the romdisk (make VMS=...) */
 static int find_embedded(vms_file *vf)
 {
     DIR *d = opendir("/rd");
@@ -751,10 +753,11 @@ static const vms_file *selected_file(void)
 /*
  * Two layouts:
  *   classic  rows 24 px apart from y=48 (BIOS font, or FONT.PVR at 13 px);
- *   panels   MAIN.PVR + FONT.PVR: the Manifest menu's 16 px grid (40x30),
- *            text in its zones: A = path (row 4), B = list (rows 6-15, with a
- *            highlight bar), C = description (rows 19-24, 28 columns),
- *            D = right panel (col 31, rows 19-24), help line on row 28.
+ *   panels   MAIN.PVR + FONT.PVR: text where THEME.INI says; by default the
+ *            Manifest menu's 16 px grid (40x30) and its zones: A = path
+ *            (row 4), B = list (rows 6-15, with a highlight bar), C =
+ *            description (rows 19-24, 28 columns), D = right panel (col 31,
+ *            rows 19-24), help line on row 28.
  */
 
 #define FONT_SIZE  13           /* classic layout with FONT.PVR: 40 columns = 520 px */
@@ -2076,8 +2079,10 @@ static void leave(void);
 /* ---- Menu (START) and credits ------------------------------------------ */
 /*
  * START opens the menu, in the file browser and while a program plays (the
- * program pauses): Resume (while playing), Sound, VMU, BIOS (normal mode),
- * Copy to VMU, Reset, Stop, About (the credits), Exit (leave PotatoDC).
+ * program pauses): Resume (Return in the browser), Reset and Stop (while
+ * playing), Copy to VMU, Sound, TV filter (not on VGA), VMU, BIOS and Run
+ * BIOS (normal mode), About (the credits), Exit (leave PotatoDC); see
+ * menu_items().
  * Up/down choose, A selects, B or START close it.
  */
 enum { MENU_RESUME, MENU_RETURN, MENU_SOUND, MENU_FILTER, MENU_VMU, MENU_BIOS, MENU_RUNBIOS, MENU_COPY,
@@ -2992,9 +2997,9 @@ static int start_program(void)
 
 /*
  * Menu Run BIOS (normal mode, a Sega BIOS chosen): the BIOS starts from
- * reset on an empty, formatted VMU, as a real VMU with a new battery: date
- * setting, then its menus. Games started from its Game mode go back to it.
- * Nothing is saved to a real VMU.
+ * reset on the selected (or playing) .VMU image, else on an empty, formatted
+ * VMU, as a real VMU with a new battery: date setting, then its menus. Games
+ * started from its Game mode go back to it. Nothing is saved to a real VMU.
  */
 /* The .VMU image Run BIOS would use now: the file selected, or the one
    playing; NULL for an empty VMU */
@@ -3105,9 +3110,9 @@ static void apply_layout(void)
 }
 
 /*
- * Splash screen (normal mode only): the theme's SPLASH image, or a text
- * title on the background, faded in from black and out again. Any button
- * skips to the fade-out.
+ * Splash screen (not in a build with GinBoot: its menu disc has its own):
+ * the theme's SPLASH image, or a text title on the background, faded in from
+ * black and out again. Any button skips to the fade-out.
  */
 #define SPLASH_FADE_MS  350
 #define SPLASH_HOLD_MS  2300                /* 3 s in all with the two fades */
