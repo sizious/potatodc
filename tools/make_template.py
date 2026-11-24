@@ -5,7 +5,8 @@ make_template.py [OUT.png] - draw the PotatoDC theme template (640x480).
 Boxes = suggested panels; light bands = where text is drawn (16 px rows of
 the panel layout, glyphs 16x16 + their edge); dashed = the VMU screen while
 a program plays, and the copy progress bar. Draw your MAIN (and MENU, ABOUT) over it.
-The coordinates are the Manifest layout defaults (src/dc/theme.c).
+The panels are the Manifest layout defaults (src/dc/theme.c); the VMU screen
+is where themes/default/THEME.INI puts it.
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,8 +61,10 @@ for (x0, y0, x1, y1), rows, tx0, tx1, col in ZONES:
 
 # highlight bar of the selected list row (drawn by PotatoDC, translucent white)
 fill(8, 6 * 16 - 1, 632, 6 * 16 + 17, (255, 255, 255), 0.18)
-# VMU screen while playing (dreamagain THEME.INI [lcd])
-box(184, 88, 456, 272, (255, 255, 255), dashed=True)   # 5.5x = 264x176, centred, y 92, bezel 4
+# VMU screen while playing (themes/default/THEME.INI [lcd]: x = center, y = 88,
+# scale 9, bezel 0), then its status icons ([icons]: gap 2, size 16)
+box(104, 88, 536, 376, (255, 255, 255), dashed=True)   # 9x = 432x288, centred
+box(104, 378, 536, 394, (255, 255, 255), dashed=True)  # icon strip
 # copy progress bar
 box(32, 232, 608, 244, (120, 255, 120), dashed=True)
 
