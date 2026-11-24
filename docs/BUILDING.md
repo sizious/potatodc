@@ -60,9 +60,9 @@ These compile-time macros automate interface interactions for batch testing and 
 |---|---|
 | `AUTOOPEN=1` | Normal mode: automatically navigates into `/cd` and launches the first game |
 | `AUTOPLAY=1` | Simulates gamepad input (button A and D-pad) matching `test/vmubatch.c` |
-| `AUTOMENU=1` | Opens START menu, navigates to the VMU selector, and presses A |
-| `AUTOCOPY=1` | Standalone mode: triggers trigger R then button A after 3 seconds |
-| `AUTOCOPY=2` | Standalone mode: triggers trigger R only (no flash write) |
+| `AUTOMENU=1` | Opens START menu after 5 seconds, navigates to the VMU selector, and presses A |
+| `AUTOCOPY=1` | Standalone mode: opens the copy screen after 3 seconds, then presses A |
+| `AUTOCOPY=2` | Standalone mode: opens the copy screen only (no flash write) |
 | `AUTOEXIT=<sec>` | Automatically terminates execution after the specified duration in seconds |
 | `DEBUG=1` | No optimization (`-O0` instead of `-O2`), debug info (`-g`) and `gdb_init()` at start-up, right after the version line: PotatoDC stops and waits for GDB, over dcload-ip / dcload-serial, or the serial port at 57600 bauds without dcload |
 

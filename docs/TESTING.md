@@ -20,7 +20,7 @@ Validates the internal C High-Level Emulation routines (`src/core/vmu_hle.c`) ag
 - Validates `FlashVerifyPage` (`FM_VRF_EX`) XOR discrepancy calculations.
 - Checks `FlashReadPage` (`FM_PRD_EX`) destination pointer handling and wrapping.
 - Verifies base timer interrupt calendar logic, leap years, and tick counters.
-- **Result**: All 24 unit test checks pass.
+- **Result**: All 27 unit test checks pass.
 
 ### 2. `vmurun` (Headless Frame Runner)
 
@@ -51,7 +51,7 @@ build/test/vmubatch.exe -s 40 cd_root/roms/*.vms
 build/test/vmubatch.exe -b dump.bin -s 40 cd_root/roms/*.vms
 ```
 
-Outputs tab-delimited metrics: execution status (`RUN`, `EXIT`, `BADCALL`), freeze detection, distinct frame counts, blank frame percentage, audio activity percentage, and total flash writes.
+Outputs tab-delimited metrics: execution status (`RUN`, `EXIT`, `BADCALL`), layout (`game` or `data?`, as `vmue_looks_like_game()` decides), freeze detection, distinct frame counts, blank frame percentage, audio activity percentage, and total flash writes.
 
 ### 4. `vmutrace` (Execution Tracer & Profiler)
 

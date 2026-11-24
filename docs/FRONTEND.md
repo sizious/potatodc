@@ -90,8 +90,8 @@ Filter parameters are applied via `tv_filter_poll()` during `render_frame()` aft
 - Inputs from all connected controllers are merged; the analog thumbstick mirrors the D-pad.
 - **Controls**: A and B map to VMU A/B; X triggers SLEEP; Y triggers MODE; START opens the menu.
 - **START Menu Navigation**: Up/Down navigates with accelerating auto-repeat; A selects; B or START cancels/closes.
-- **Confirmation Dialogs**: Reset, Stop, Exit, and Run BIOS prompt for confirmation via `CONFIRM_MODE` (START confirms, B cancels; button A does not confirm, preventing accidental presses).
-- **MODE Grace Period**: Pressing MODE (Y) takes a snapshot of emulator state (`g_mode_snap`). If the game terminates via `EXIT_EX` within 2 seconds (`MODE_GRACE_US`), a confirmation popup appears; pressing B restores state and resumes execution uninterrupted.
+- **Confirmation Dialogs**: Reset, Stop, Exit, and Run BIOS during gameplay prompt for confirmation (`g_confirm`: START confirms, B cancels; button A does not confirm, preventing accidental presses). Choosing Built-in/HLE while Run BIOS runs asks too (`CONFIRM_HLE`).
+- **MODE Grace Period**: Pressing MODE (Y) takes a snapshot of emulator state (`g_mode_snap`). If the game terminates via `EXIT_EX` within 2 seconds (`MODE_GRACE_US`), a confirmation popup appears (`CONFIRM_MODE`); pressing B restores state and resumes execution uninterrupted.
 
 ## Exit Handling
 

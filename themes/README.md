@@ -54,8 +54,8 @@ matching Manifest's visual style using glyphs from the specified font atlas.
 
 Configuration files use standard `[section]` headers followed by `key = value` pairs; `;` denotes a comment.
 Screen coordinates are specified in pixels on a 640x480 canvas; colors are defined as `#RRGGBB` or `#AARRGGBB`.
-Omitted keys fall back to defaults derived from the Manifest layout (`dreamagain/THEME.INI` specifies most keys,
-while `default/THEME.INI` defines `MENU`, `ABOUT`, and distinct screen sections).
+Omitted keys fall back to defaults derived from the Manifest layout (`src/dc/theme.c`);
+`default/THEME.INI` sets most keys, with its own `[about]` and play screen sections.
 
 | Section | Keys |
 |---|---|
@@ -78,9 +78,9 @@ while `default/THEME.INI` defines `MENU`, `ABOUT`, and distinct screen sections)
 
 ## Layout Template
 
-`TEMPLATE.png` (640x480) illustrates default layout zones: solid boxes indicate UI panels,
+`python tools/make_template.py` draws `themes/TEMPLATE.png` (640x480), which illustrates default layout zones: solid boxes indicate UI panels,
 light bands show text row spacing, dashed outlines represent the VMU display and progress bar,
-and the outer dashed border marks the television title-safe boundary. Regenerate this template with `python tools/make_template.py`.
+and the outer dashed border marks the television title-safe boundary.
 Ensure all critical graphical elements remain within x: 32-608, y: 24-456 to prevent CRT overscan clipping.
 
 ## Font Atlas

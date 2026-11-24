@@ -53,11 +53,13 @@ When launching a game in `start_program()`, PotatoDC computes the original ROM C
 
 ### HUD Save Status
 
-The gameplay screen provides real-time save notifications:
-- `"Save: loaded"`: Existing save was discovered and applied at boot.
-- `"Saving..."`: Save data is actively being committed to flash.
-- `"Save: saved"`: Save data successfully written to the VMU.
-- `"Save: no VMU"`: No compatible memory card is available; in-game saves cannot be persisted.
+The gameplay screen provides real-time save notifications (`save_status()`):
+- `"Save: loaded, VMU A1"`: Existing save was discovered and applied at boot.
+- `"Save: VMU A1"`: A VMU is there, with no save for this program yet.
+- `"Saving..."`: Save data is actively being written to the VMU.
+- `"Save: saved, VMU A1"`: Save data successfully written to the VMU.
+- `"Save: no VMU"` (or `"Save: no VMU A1"` when a slot is chosen in the menu): no memory card is available; in-game saves cannot be persisted.
+- `"Save: VMU A1 full?"`, `"Save: failed"`, `"Save: too big (n blocks)"`: the save could not be written.
 
 ## Global Settings Persistence (`POTATODC.SYS`)
 
@@ -69,7 +71,7 @@ User configuration from the START menu is saved in a 2-block VMU system file nam
 - **Application ID**: `"POTATODC"`
 - **Icon**: Same 32x32 potato icon
 
-### Settings Payload (`PDCC`, 49 bytes)
+### Settings Payload (`PDCC`, 49 bytes, `SET_*` in `src/dc/main.c`)
 
 ```
 Offset  Size  Description

@@ -5,7 +5,7 @@ make_template.py [OUT.png] - draw the PotatoDC theme template (640x480).
 Boxes = suggested panels; light bands = where text is drawn (16 px rows of
 the panel layout, glyphs 16x16 + their edge); dashed = the VMU screen while
 a program plays, and the copy progress bar. Draw your MAIN (and MENU, ABOUT) over it.
-The coordinates are the dreamagain theme defaults (src/dc/theme.c, themes/dreamagain/THEME.INI).
+The coordinates are the Manifest layout defaults (src/dc/theme.c).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

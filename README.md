@@ -29,7 +29,8 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
   can all be customized (see [themes/README.md](themes/README.md)); themes can
   also be loaded directly from a disc or an SD card as PNG or PVR images
 - Can be built as a single-program autoboot disc, ideal for standalone releases or demo compilations
-- In-game START menu: toggle sound, copy to VMU, view credits, and exit
+- START menu (in the browser and in-game): copy to VMU, reset, sound, TV filter, destination VMU,
+  BIOS selection, Run BIOS, credits, and exit; the settings are remembered on a VMU
 
 ## Getting Started
 
@@ -124,8 +125,8 @@ copy, or delete this file in the Dreamcast memory card manager just like any sta
 - The **VMU** option in the START menu selects where saves are stored: Auto (the VMU that already
   holds the save, otherwise the first one detected) or a specific slot (A1 ... D2), which locks
   all operations to that card. This preference is remembered across sessions (see below).
-- The in-game display shows save status indicators: "Save: loaded", "Save: saved", or
-  "Save: no VMU" (when no compatible memory card is present).
+- The in-game display shows the save status, with the VMU used: "Save: loaded, VMU A1",
+  "Saving...", "Save: saved, VMU A1", or "Save: no VMU" (when no memory card is present).
 
 ## Persistent Settings on VMU
 

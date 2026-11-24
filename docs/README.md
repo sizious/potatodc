@@ -35,11 +35,11 @@ The technical documentation is organized into focused topical guides:
 | `src/core/vmu.c` | Sanyo LC86K87 CPU core, memory mapping, SFRs, timers, interrupt dispatch, LCD controller, audio box filter | [EMULATION.md](EMULATION.md) |
 | `src/core/vmu_hle.c` | High-Level Emulation (HLE) C routines replacing BIOS service calls ($100, $110, $120, $130, $140, $1F0) | [EMULATION.md](EMULATION.md) |
 | `src/core/vmu_dci.c` | Nexus DCI card dump decoder: directory entry parsing and 4-byte endian correction | [EMULATION.md](EMULATION.md) |
-| `src/core/vmu_image.c` | `.VMU` flash image extractor (128 KB): root block, directory records, and FAT traversal | [EMULATION.md](EMULATION.md) |
-| `src/dc/main.c` | Frontend lifecycle, operating modes, browser list, menus, splash animation, LCD mirroring | [FRONTEND.md](FRONTEND.md) |
+| `src/core/vmu_image.c` | `.VMU` flash image extractor (128 KB): root block, directory records, and FAT traversal; game or data detection for bare VMS files | [EMULATION.md](EMULATION.md) |
+| `src/dc/main.c` | Frontend lifecycle, operating modes, browser list, CD lid polling, menus, settings, splash animation, LCD mirroring | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/theme.c` | Theme engine: `THEME.INI` parsing, PVR texture loading, font atlas rendering, icon management | [themes/README.md](../themes/README.md) |
 | `src/dc/save.c` | Save game management, flash write debouncing, diff page saving, and settings persistence | [SAVES_SETTINGS.md](SAVES_SETTINGS.md) |
-| `src/dc/platform.c` | Storage device mounting, CD lid polling, and exit hand-off mechanisms (GinBoot, dcload, BIOS) | [FRONTEND.md](FRONTEND.md) |
+| `src/dc/platform.c` | Storage device mounting, Ginsu launch context, and exit hand-off mechanisms (GinBoot, dcload, BIOS) | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/exitgo.s` | Relocated RAM trampoline for jumping into GinBoot at `0x8C010000` | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/version.c` | Version and timestamp formatting displayed on splash and About screens | [BUILDING.md](BUILDING.md) |
 | `test/vmurun.c` | Headless execution runner: produces PNG frame contact sheets, WAV audio captures, and raw LCD logs | [TESTING.md](TESTING.md) |
@@ -50,5 +50,8 @@ The technical documentation is organized into focused topical guides:
 | `tools/stage_theme.sh` | Prepares and converts theme assets for embedding into the romdisk | [themes/README.md](../themes/README.md) |
 | `tools/vms2dci.py` | Bidirectional converter between VMS (+VMI) and DCI formats (`-d`) | [EMULATION.md](EMULATION.md) |
 | `tools/make_font.py` | Generates the font atlas (`FONT.png`) from Topaz a500 TTF | [themes/README.md](../themes/README.md) |
+| `tools/bmp2vmu.py` | Converts `VMUICON.bmp` to the 192-byte `VMUICON.BIN` shown on physical VMUs | [themes/README.md](../themes/README.md) |
+| `tools/make_trigger_icons.py` | Generates the `BTN_L` / `BTN_R` icons from a font atlas | [themes/README.md](../themes/README.md) |
+| `tools/make_template.py` | Draws the layout template (`themes/TEMPLATE.png`) | [themes/README.md](../themes/README.md) |
 | `tools/ginboot_inv.py` | Inverts GinBoot binary bits to prevent false signature matches during build packaging | [FRONTEND.md](FRONTEND.md) |
 | `tools/make_test_disc.sh` | Builds a standalone Ginsu test disc image | [BUILDING.md](BUILDING.md) |

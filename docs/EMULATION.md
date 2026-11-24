@@ -45,8 +45,8 @@ vmue_audio_config(&vmu, 22050, 8000);
 /* Load ROM data into flash block 0 and initialize boot registers: */
 vmue_load_game(&vmu, vms_data, vms_size);
 
-/* Synchronize virtual clock with real-time clock: */
-vmue_set_date(&vmu, 2026, 11, 15, 12, 0, 0);
+/* Set the VMU clock (the frontend uses the Dreamcast's clock): */
+vmue_set_date(&vmu, year, month, day, hour, minute, second);
 
 /* Per-frame loop (60 Hz): */
 vmue_set_buttons(&vmu, VMUE_BTN_A | ...);
@@ -55,6 +55,12 @@ vmue_get_lcd(&vmu, lcd_framebuffer); /* 48x32 bits (192 bytes, MSB leftmost) */
 icons = vmue_get_icons(&vmu);        /* VMUE_ICON_FILE / GAME / CLOCK / FLASH */
 samples = vmue_audio_read(&vmu, pcm_buffer, max_samples);
 if (vmu.status == VMUE_EXITED) ...   /* Program called EXIT_EX or pressed MODE */
+
+/* Helpers: */
+vmue_dci_decode(...);                /* .DCI -> VMS bytes */
+vmue_vmu_extract_game(...);          /* the game inside a .VMU image */
+vmue_looks_like_game(vms, size);     /* a bare VMS: game or data file */
+vmue_format_flash(&vmu, ...);        /* an empty, formatted VMU (Run BIOS) */
 ```
 
 ## High-Level Emulation (HLE) BIOS Routines
