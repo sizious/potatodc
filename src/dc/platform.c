@@ -113,7 +113,7 @@ typedef struct
 /* GINXFER checks gcx_Size: the block must be exactly GCX_SIZE bytes */
 typedef char ginsu_context_size_check[sizeof(ginsu_context) == GCX_SIZE ? 1 : -1];
 
-volatile ginsu_context g_ginsu_context __attribute__((aligned(32), used)) = {
+volatile ginsu_context g_ginsu_context __attribute__((aligned(CACHE_LINE), used)) = {
     GCX_HEADER_ID, GCX_VERSION_ID, GCX_VERIFY_ID, GCX_SIZE
 };
 
@@ -209,8 +209,8 @@ static void launch_ginboot(void)
 {
     size_t words = (size_t)(ginboot_inv_end - ginboot_inv);
     size_t code = (size_t)((const uint8_t *)exitgo_end - (const uint8_t *)exitgo_start);
-    uint32_t *img = (uint32_t *)memalign(32, words * 4);
-    uint32_t *tramp = (uint32_t *)memalign(32, (code + 31) & ~31u);
+    uint32_t *img = (uint32_t *)memalign(CACHE_LINE, words * sizeof *img);
+    uint32_t *tramp = (uint32_t *)memalign(CACHE_LINE, (code + CACHE_LINE - 1) & ~(size_t)(CACHE_LINE - 1));
     void (*go)(const uint32_t *, uint32_t);
     size_t i;
 

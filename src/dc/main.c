@@ -133,7 +133,7 @@ static int        g_selinfo_idx = -1;
 
 static pvr_ptr_t  g_lcd_tex;
 static pvr_ptr_t  g_txt_tex;
-static uint16_t   g_lcd_pix[LCD_TEX_W * LCD_TEX_H] __attribute__((aligned(32)));
+static uint16_t   g_lcd_pix[LCD_TEX_W * LCD_TEX_H] __attribute__((aligned(CACHE_LINE)));
 static uint16_t  *g_txt_pix;
 static uint8_t    g_level[VMUE_LCD_W * VMUE_LCD_H];   /* 0 = off, 255 = on */
 static uint8_t    g_lcd_bits[VMUE_LCD_BYTES];
@@ -143,7 +143,7 @@ static uint64_t   g_last_vmu_send;
 
 static snd_stream_hnd_t g_stream = SND_STREAM_INVALID;
 static volatile int g_muted;        /* menu: Sound */
-static int16_t    g_abuf[AUDIO_BUF_BYTES / 2] __attribute__((aligned(32)));
+static int16_t    g_abuf[AUDIO_BUF_BYTES / 2] __attribute__((aligned(CACHE_LINE)));
 
 /* end-of-copy beep, mixed in by audio_cb() */
 #define BEEP_MAX (AUDIO_RATE / 2)
@@ -1192,7 +1192,7 @@ static const char *const g_vmu_icon_art[STRIP_ICONS][STRIP_ICON_PX] = {
 static const vmue_u8 g_vmu_icon_bit[STRIP_ICONS] = { VMUE_ICON_FILE, VMUE_ICON_GAME, VMUE_ICON_CLOCK, VMUE_ICON_FLASH };
 
 static pvr_ptr_t  g_icons_tex;
-static uint16_t   g_icons_pix[STRIP_TEX_W * STRIP_ICON_PX] __attribute__((aligned(32)));
+static uint16_t   g_icons_pix[STRIP_TEX_W * STRIP_ICON_PX] __attribute__((aligned(CACHE_LINE)));
 static int        g_icons_state = -1;      /* last mask uploaded, -1 = none */
 static int        g_strip;                 /* icon strip height (gap + size), 0 = hidden */
 
@@ -3393,7 +3393,7 @@ int main(int argc, char **argv)
 
     g_lcd_tex = pvr_mem_malloc(sizeof g_lcd_pix);
     g_txt_tex = pvr_mem_malloc(TXT_W * TXT_H * 2);
-    g_txt_pix = (uint16_t *)memalign(32, TXT_W * TXT_H * 2);
+    g_txt_pix = (uint16_t *)memalign(CACHE_LINE, TXT_W * TXT_H * sizeof *g_txt_pix);
     theme_load();
     apply_layout();
 

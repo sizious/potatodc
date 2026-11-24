@@ -3,6 +3,10 @@
 
 #include <stddef.h>
 
+/* The SH-4 cache line: buffers for DMA (textures, sound) and for the
+   GinBoot copy are aligned to it */
+#define CACHE_LINE 32
+
 void storage_mount(void);       /* /sd and /ide (FAT, read-only), normal mode only */
 int  storage_has_dcload(void);  /* started from dcload: /pc exists, exit returns to it */
 

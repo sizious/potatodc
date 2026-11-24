@@ -294,7 +294,7 @@ static int write_save(vmue_state *vmu)
         strcpy(g_status, "Save: failed");
         return -1;
     }
-    size = (pkglen + 511) & ~511;
+    size = (pkglen + VMUE_BLOCK_SIZE - 1) & ~(VMUE_BLOCK_SIZE - 1);   /* whole blocks */
     if (size / VMUE_BLOCK_SIZE > SAVE_MAX_BLOCKS)
     {
         snprintf(g_status, sizeof g_status, "Save: too big (%d blocks)", size / VMUE_BLOCK_SIZE);
@@ -438,7 +438,7 @@ int settings_write(const uint8_t *data, int len, char where[3], int *port, int *
     pkg.icon_data = icon;
     if (vmu_pkg_build(&pkg, &pkgdata, &pkglen) < 0)
         return -2;
-    size = (pkglen + 511) & ~511;
+    size = (pkglen + VMUE_BLOCK_SIZE - 1) & ~(VMUE_BLOCK_SIZE - 1);   /* whole blocks */
     blocks = (uint8_t *)calloc(1, (size_t)size);
     if (!blocks)
     {

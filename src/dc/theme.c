@@ -24,6 +24,8 @@
 #include <png/png.h>
 
 #include "theme.h"
+#include "platform.h"
+#include "../core/vmu.h"
 
 typedef struct
 {
@@ -39,7 +41,8 @@ static int draw_fullscreen(const pvr_image *im, float z);
 #define FONT_PITCH   24
 #define FONT_TEX     512    /* the FONT atlas: FONT_TEX x FONT_TEX */
 #define FONT_COLS    (FONT_TEX / FONT_PITCH)
-#define FONT_CELL    18     /* drawn as is (font_edge = font): glyph 16 + a 2 px edge */
+#define FONT_GLYPH   16     /* a glyph, in its cell's top-left corner */
+#define FONT_CELL    18     /* drawn as is (font_edge = font): the glyph + a 2 px edge */
 #define FONT_FIRST   32
 #define FONT_LAST    255
 #define FONT_GFX_FIRST 0xB0  /* graphics characters (shades, box drawing, blocks): */
@@ -54,7 +57,15 @@ static int draw_fullscreen(const pvr_image *im, float z);
  * and left (g_font_pad). Graphical characters 0xB0-0xDF are excluded to preserve tiling.
  */
 #define FONT_PAD     3
-/* Sega .PVR file: "PVRT" header (after an optional "GBIX" block) */
+
+/* Limits on what a theme may ask for */
+#define LIST_ROWS_MAX  30     /* [list] rows: a 640x480 screen of 16 px rows */
+#define FONT_SIZE_MIN  4      /* smaller: [theme] font_size is ignored */
+#define ABOUT_TXT_MAX  16384  /* ABOUT.TXT: a bigger one is not read */
+/* Sega .PVR file: "PVRT" header (after an optional "GBIX" block: "GBIX", a
+   32-bit length, then that many bytes) */
+#define GBIX_LEN        4      /* the length's offset */
+#define GBIX_HEADER     8      /* the block's data follows */
 #define PVRT_PIXFMT     8      /* PVRT_PIX_* */
 #define PVRT_DATAFMT    9      /* PVRT_DATA_* */
 #define PVRT_WIDTH      12     /* 16 bits */
@@ -127,7 +138,7 @@ static int load_pvr(const char *path, pvr_image *img)
     fseek(f, 0, SEEK_END);
     n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    buf = (uint8_t *)memalign(32, (size_t)n);
+    buf = (uint8_t *)memalign(CACHE_LINE, (size_t)n);
     if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n)
     {
         fclose(f);
@@ -137,8 +148,8 @@ static int load_pvr(const char *path, pvr_image *img)
     fclose(f);
 
     p = buf;
-    if (n >= 16 && !memcmp(p, "GBIX", 4))
-        p += 8 + (p[4] | (p[5] << 8));
+    if (n >= PVRT_HEADER && !memcmp(p, "GBIX", 4))
+        p += GBIX_HEADER + (p[GBIX_LEN] | (p[GBIX_LEN + 1] << 8));
     if (p + PVRT_HEADER > buf + n || memcmp(p, "PVRT", 4))
     {
         printf("theme: %s is not a PVR file\n", path);
@@ -202,7 +213,7 @@ static void layout_defaults(theme_layout *t)
     static const theme_box help  = { 24, 440, 36,  1, 12, 32 };
 
     memset(t, 0, sizeof *t);
-    t->font_size = 16;
+    t->font_size = FONT_GLYPH;
     t->font_edge = FONT_EDGE_OUTLINE;
     t->font_edge_size = 2;
     t->font_edge_color = 0xFF000000;
@@ -433,9 +444,9 @@ static void load_ini(const char *path)
     play_boxes(&g_theme);
     /* keep the values usable */
     if (g_theme.list.lines < 1) g_theme.list.lines = 1;
-    if (g_theme.list.lines > 30) g_theme.list.lines = 30;
+    if (g_theme.list.lines > LIST_ROWS_MAX) g_theme.list.lines = LIST_ROWS_MAX;
     if (g_theme.lcd_scale < 1) g_theme.lcd_scale = 1;          /* apply_layout() also fits it on screen */
-    if (g_theme.font_size < 4) g_theme.font_size = 16;
+    if (g_theme.font_size < FONT_SIZE_MIN) g_theme.font_size = FONT_GLYPH;
     if (g_theme.font_edge_size < 1) g_theme.font_edge_size = 1;
     if (g_theme.font_edge_size > FONT_PAD) g_theme.font_edge_size = FONT_PAD;
     printf("theme: %s\n", path);
@@ -454,9 +465,14 @@ static pvr_image g_icons[ICON_COUNT];
 /* What a theme image is used for: decides the texture format of a PNG */
 enum { KIND_BG, KIND_FONT, KIND_ICON };
 
+#define TEX_MIN     8          /* the PowerVR's texture sizes: powers of two, */
+#define TEX_MAX     1024       /* 8 to 1024 */
+#define BG_TEX_W    1024       /* a 640x480 background: the texture it is kept in */
+#define BG_TEX_H    512
+
 static int pow2(int v)
 {
-    return v >= 8 && v <= 1024 && (v & (v - 1)) == 0;
+    return v >= TEX_MIN && v <= TEX_MAX && (v & (v - 1)) == 0;
 }
 
 /*
@@ -481,7 +497,7 @@ static int load_png(const char *path, pvr_image *img, int kind)
     w = (int)im.width;
     h = (int)im.height;
     if (kind == KIND_BG && w == SCREEN_W && h == SCREEN_H)
-        tw = 1024, th = 512;
+        tw = BG_TEX_W, th = BG_TEX_H;
     else if (pow2(w) && pow2(h) && (kind != KIND_FONT || (w == FONT_TEX && h == FONT_TEX)))
         tw = w, th = h;
     else
@@ -492,7 +508,7 @@ static int load_png(const char *path, pvr_image *img, int kind)
         return -1;
     }
     rgba = (uint8_t *)malloc(PNG_IMAGE_SIZE(im));
-    tex = (uint16_t *)memalign(32, (size_t)tw * th * 2);
+    tex = (uint16_t *)memalign(CACHE_LINE, (size_t)tw * th * sizeof *tex);
     if (!rgba || !tex || !png_image_finish_read(&im, NULL, rgba, 0, NULL))
     {
         printf("theme: %s: cannot read it (%s)\n", path, im.message);
@@ -599,7 +615,7 @@ static void font_apply_edge(void)
             return;                         /* the FONT as drawn is there */
         style = FONT_EDGE_NONE;
     }
-    tex = (uint16_t *)memalign(32, FONT_TEX * FONT_TEX * 2);
+    tex = (uint16_t *)memalign(CACHE_LINE, FONT_TEX * FONT_TEX * sizeof *tex);
     if (!tex)
         return;
     memset(tex, 0, FONT_TEX * FONT_TEX * 2);
@@ -654,7 +670,7 @@ static void font_apply_edge(void)
 /* Load what a theme folder has; a file found replaces the one loaded before
    (so a theme on the SD card overrides the built-in one). THEME.INI is read
    over the defaults, not over an earlier THEME.INI. */
-static uint8_t g_vmu_icon[192];    /* 48x32, 1 bit per pixel, VMU LCD layout */
+static uint8_t g_vmu_icon[VMUE_LCD_BYTES];    /* 48x32, 1 bit per pixel, VMU LCD layout */
 static int     g_has_vmu_icon;
 
 /* The pictures of a theme folder */
@@ -699,7 +715,7 @@ static void load_dir(const char *dir)
         fseek(f, 0, SEEK_END);
         n = ftell(f);
         fseek(f, 0, SEEK_SET);
-        if (n > 0 && n < 16384)
+        if (n > 0 && n < ABOUT_TXT_MAX)
         {
             char *s = (char *)malloc((size_t)n + 1);
             if (s && fread(s, 1, (size_t)n, f) == (size_t)n)
@@ -881,8 +897,8 @@ void theme_text(float x, float y, float size, uint32_t argb, const char *str)
     const unsigned char *s = (const unsigned char *)str;
     /* the cell drawn: the glyph and its edge; a redrawn atlas has the glyph
        g_font_pad px into the cell, the edge all around it */
-    int span = g_font_pad ? 16 + 2 * g_font_pad : FONT_CELL;
-    float cell = span * size / 16.0f, uv = span / (float)FONT_TEX, off = g_font_pad * size / 16.0f;
+    int span = g_font_pad ? FONT_GLYPH + 2 * g_font_pad : FONT_CELL;
+    float cell = span * size / FONT_GLYPH, uv = span / (float)FONT_TEX, off = g_font_pad * size / FONT_GLYPH;
     pvr_vertex_t v;
 
     if (!g_font.tex || !s)
