@@ -15,7 +15,8 @@
 #  the Ginsu execution context.
 #
 #  ARGUMENT=1: program is not embedded either; one POTATODC.BIN is given the
-#  program on its command line (Ginsu.Command = \POTATODC\POTATODC.BIN NAME.VMS).
+#  program on its command line (Ginsu.Command = "\POTATODC\POTATODC.BIN NAME.VMS",
+#  quoted: INI values stop at a space).
 #
 #  MENU_DISC and GINBOOT_BIN can be customized via environment variables.
 # ---------------------------------------------------------------------------

@@ -5,7 +5,8 @@ vms2dci.py - convert between VMS (+VMI) and DCI (Nexus memory card dump).
   vms2dci.py in.vms out.dci [NAME] [game|data]
       Name and type come from the .VMI next to in.vms when there is one
       (VMU file name at $58, mode at $64), else from the arguments (default:
-      the file name, and "game" if the VMS starts with an interrupt vector table).
+      the file name, and "game" if the VMS looks like one, as PotatoDC decides:
+      vmue_looks_like_game() in src/core/vmu_image.c).
   vms2dci.py -d in.dci out.vms
       The other way (what PotatoDC does when it loads a .DCI).
 
@@ -20,9 +21,35 @@ def bcd(v):
 def swap4(b):
     return b''.join(b[i:i + 4][::-1] for i in range(0, len(b), 4))
 
+# The same test as vmue_looks_like_game() (src/core/vmu_image.c)
+GAME_HEADER = 0x200                     # a game's VMS header, after the vectors
+HEADER_SIZE = 0x80
+JUMPS = {0x21, 0x01, 0x11, 0xA0, 0xB0} | set(range(0x28, 0x30))   # JMPF BR BRF RET RETI JMP
+VECTORS = [0] + list(range(0x03, 0x4C, 8))                         # $00, $03, $0B ... $4B
+
+def header_text(p, min_chars):
+    """ASCII or half-width katakana, from the first NUL on only padding"""
+    chars, ended = 0, False
+    for c in p[:16]:
+        if c == 0x00:
+            ended = True
+            continue
+        if ended and c != 0x20:
+            return False
+        if 0x20 <= c <= 0x7E or 0xA1 <= c <= 0xDF:
+            if c != 0x20:
+                chars += 1
+        else:
+            return False
+    return chars >= min_chars
+
 def looks_like_game(d):
-    jumps = {0x21, 0x01, 0x11, 0xA0, 0xB0} | set(range(0x28, 0x30))
-    return len(d) >= 0x280 and sum(1 for a in [0] + list(range(3, 0x4C, 8)) if d[a] in jumps) >= 8
+    """vector table of jumps, or code at the start and a header at $200 (Snaky)"""
+    if len(d) < GAME_HEADER + HEADER_SIZE:
+        return False
+    if sum(1 for a in VECTORS if d[a] in JUMPS) >= 8:
+        return True
+    return not header_text(d, 4) and header_text(d[GAME_HEADER:], 1)   # 4: not two stray bytes of code
 
 def to_dci(src, dst, name=None, kind=None):
     vms = open(src, 'rb').read()

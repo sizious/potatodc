@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-gen_font_atlas.py - Build FONT.png, the Manifest bitmap font atlas.
+make_font.py - Build FONT.png, the Manifest bitmap font atlas.
 
 Atlas: 512x512 RGBA, cell pitch 24, 21 columns, glyphs for codes 32..255.
  - 32..126   : ASCII from Topaz_a500 TTF (original pipeline: render at
