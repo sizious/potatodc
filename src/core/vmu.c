@@ -16,7 +16,7 @@
 
 #define OSC_CF_HZ  6000000L /* the oscillators (OCR) */
 #define OSC_RC_HZ  872000L
-#define WRAM_MASK  0x1FF    /* VRMAD: 9 bits */
+#define WRAM_MASK  (VMUE_WRAM_SIZE - 1)
 #define BT_MASK    0x3FFF   /* the base timer's counter: 14 bits */
 
 /* Flash programming: the unlock sequence written with STF in FPR_UNLOCK

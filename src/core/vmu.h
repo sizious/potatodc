@@ -122,6 +122,7 @@ typedef long           vmue_s32;
 #define VMUE_XRAM_BASE     0x180  /* $180-$1FF: XRAM (LCD, icons), the bank XBNK selects */
 #define VMUE_XRAM_SIZE     0x80
 #define VMUE_DATA_MASK     0x1FF
+#define VMUE_WRAM_SIZE     0x200  /* Maple work RAM: VRMAD's 9 bits */
 
 /* BIOS services: the ROM addresses a program calls (Sega's names, see vmu_hle.c) */
 #define VMUE_BIOS_FM_WRT_EX   0x100   /* write 128 bytes of RAM $80-$FF to flash */
@@ -149,7 +150,7 @@ typedef struct vmue_state
     vmue_u8  ram[2][VMUE_RAM_SIZE];  /* main RAM banks 0 (system) and 1 (application) */
     vmue_u8  sfr[VMUE_SFR_COUNT];    /* VMUE_SFR_BASE: $100-$17F */
     vmue_u8  xram[3][VMUE_XRAM_SIZE];/* VMUE_XRAM_BASE: $180-$1FF, banks 0-2 (bank 2 = icons, 6 bytes used) */
-    vmue_u8  wram[0x200];            /* Maple work RAM, reached through VTRBF */
+    vmue_u8  wram[VMUE_WRAM_SIZE];   /* Maple work RAM, reached through VTRBF */
     vmue_u8  t1lr, t1hr;             /* timer 1 reload values (share addresses with T1L/T1H) */
 
     /* --- CPU --- */
