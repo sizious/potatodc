@@ -1866,7 +1866,7 @@ static void draw_browser_text(void)
     txt_line(1, GREY, line);
 
     if (g_nent == 0)
-        txt_line(LIST_ROW, RED, g_cwd[0] ? "No .VMS file here." : "No device found.");
+        txt_line(LIST_ROW, RED, g_cwd[0] ? "No program here." : "No device found.");
     for (i = 0; i < LIST_ROWS && g_top + i < g_nent; i++)
     {
         const dir_entry *e = &g_ent[g_top + i];
@@ -1976,7 +1976,7 @@ static void panel_browser(void)
             !g_cwd[0] ? "PotatoDC - choose a device" : (int)n > cols ? g_cwd + n - cols : g_cwd);
 
     if (g_nent == 0)
-        txt_box(l, 0, g_theme.error, g_cwd[0] ? "No .VMS file here." : "No device found.");
+        txt_box(l, 0, g_theme.error, g_cwd[0] ? "No program here." : "No device found.");
     for (i = 0; i < LIST_ROWS && g_top + i < g_nent; i++)
     {
         const dir_entry *e = &g_ent[g_top + i];
