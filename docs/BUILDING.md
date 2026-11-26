@@ -16,7 +16,7 @@ make cdi                                    # Builds disc image build/potatodc.c
 make cdi CD_DIR=path/to/vms                 # Builds disc image bundling a custom folder of VMS/DCI files
 make VMS=cd_root/roms/PNA.VMS cdi           # Standalone mode: disc boots directly into the specified game
 make PROGRAM=/roms/PNA.VMS cdi              # Standalone mode, the program read from the disc (not built in)
-make VMS=... GINBOOT=.../1ST_READ.BIN bin   # Builds build/POTATODC.BIN for Ginsu compilation discs
+make VMS=... GINBOOT=.../1ST_READ.BIN bin   # Builds build/POTATODC.BIN for Ginsu discs
 make test                                   # Compiles and runs host PC test tools (build/test/)
 make clean                                  # Cleans build artifacts in build/
 ```
@@ -77,7 +77,7 @@ make cdi AUTOOPEN=1 AUTOEXIT=30
 
 ## Standalone Test Disc Creation: `tools/make_test_disc.sh`
 
-The script `tools/make_test_disc.sh` creates `build/testdisc/potatodc-ginsu.cdi`, a minimal Ginsu compilation disc image containing GinBoot and a `GINSU.INI` whose primary entry launches PotatoDC in standalone mode, with GinBoot embedded as the exit target:
+The script `tools/make_test_disc.sh` creates `build/testdisc/potatodc-ginsu.cdi`, a minimal Ginsu disc image containing GinBoot and a `GINSU.INI` whose primary entry launches PotatoDC in standalone mode, with GinBoot embedded as the exit target:
 
 ```sh
 # Builds test disc running PNA.VMS with automatic exit after 20 seconds:

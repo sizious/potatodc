@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 #  tools/make_test_disc.sh [file.VMS|file.DCI|file.VMU]   (run from the repository root)
 #
-#  Builds build/testdisc/potatodc-ginsu.cdi: a minimal Ginsu compilation disc
+#  Builds build/testdisc/potatodc-ginsu.cdi: a minimal Ginsu disc
 #  (GinBoot + GINSU.INI) configured with PotatoDC as its primary app in
 #  standalone mode, with GinBoot embedded as the exit target. Exiting PotatoDC
 #  displays GinBoot's splash screen, followed by PotatoDC again. Imports GinBoot,
@@ -21,7 +21,7 @@
 #  MENU_DISC and GINBOOT_BIN can be customized via environment variables.
 # ---------------------------------------------------------------------------
 MENU_DISC=${MENU_DISC:-/c/Katana/Projects/dreamagain-intro-collection/Manifest/disc}
-GINBOOT_BIN=${GINBOOT_BIN:-/c/Katana/Projects/dreamagain-intro-collection/GinBoot/exe/GinBoot.bin}  # build GinBoot first
+GINBOOT_BIN=${GINBOOT_BIN:-/c/Katana/Projects/dreamagain-intro-collection/GinBoot/src/exe/GinBoot.bin}  # build GinBoot first
 BINHACK64=${BINHACK64:-/opt/extra/binhack64/binhack64.exe}
 MKDCDISC=${MKDCDISC:-/opt/extra/mkdcdisc/mkdcdisc.exe}
 VMS=${1:-cd_root/roms/PNA.VMS}

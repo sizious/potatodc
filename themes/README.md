@@ -33,7 +33,7 @@ Filenames are case-insensitive (`main.png` is accepted).
 | `MENU` | Same as `MAIN` | Background for the file browser, START menu, and copy screen (and About screen if `ABOUT` is omitted); if absent, `MAIN` is used for all screens |
 | `ABOUT` | Same as `MAIN` | Background for the About screen; falls back to `MENU` (or `MAIN`) if omitted |
 | `FONT` | 512x512 | Bitmap font atlas (see below) |
-| `SPLASH` | Same as `MAIN` | Splash screen: fades in and out at startup (normal mode, and single-program discs; not in a build with a GinBoot exit, as the compilation's menu has its own) (can be skipped by pressing any button). If omitted, the title is rendered using the theme font |
+| `SPLASH` | Same as `MAIN` | Splash screen: fades in and out at startup (normal mode, and single-program discs; not when exiting to GinBoot, as the Ginsu disc's menu has its own) (can be skipped by pressing any button). If omitted, the title is rendered using the theme font |
 | `BTN_A`, `BTN_B`, `BTN_X`, `BTN_Y`, `BTN_STR`, `BTN_DPUD`, `BTN_DPLR` | 32x32 | Help bar button icons (START, D-pad up/down, D-pad left/right) |
 | `BTN_L`, `BTN_R` | 32x32 | Analog trigger icons (currently unassigned during gameplay) |
 | `CURSOR` | 32x32 | Rendered to the left of the selected item when `[list] cursor_x` is set |

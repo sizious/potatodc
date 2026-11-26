@@ -2431,9 +2431,6 @@ static int credits_version_fixed(void)
 /* How this PotatoDC was built, for the About screen: the embedded program
    (standalone mode), the embedded BIOS dump (make BIOS=, in /rd) and the
    exit routine (GinBoot), names marked. Returns the number of lines (0-3). */
-#ifdef HAVE_GINBOOT
-extern const char ginboot_name[];           /* build/ginboot_name.c, see the Makefile */
-#endif
 #define ABOUT_STATUS_MAX 3
 static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
 {
@@ -2447,9 +2444,8 @@ static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
                      g_bioses[k].ver[0] ? g_bioses[k].ver : bios_file(k));
             break;
         }
-#ifdef HAVE_GINBOOT
-    snprintf(s[n++], LINE_BUF, "Exit: \001%s\001", ginboot_name);   /* back to the disc's menu */
-#endif
+    if (exit_has_ginboot())                 /* back to the disc's menu */
+        snprintf(s[n++], LINE_BUF, "Exit: \001%s\001", exit_ginboot_name());
     return n;
 }
 
@@ -3110,7 +3106,7 @@ static void apply_layout(void)
 }
 
 /*
- * Splash screen (not in a build with GinBoot: its menu disc has its own):
+ * Splash screen (not when exiting to GinBoot: the Ginsu disc has its own):
  * the theme's SPLASH image, or a text title on the background, faded in from
  * black and out again. Any button skips to the fade-out.
  */
@@ -3408,12 +3404,11 @@ int main(int argc, char **argv)
     if (g_standalone)
     {
         load_bios(0);                       /* romdisk only: never touch the disc */
-#ifdef HAVE_GINBOOT
-        theme_free_splash();                /* a compilation disc's program: no splash, the
-                                               menu disc has its own, shown on the way back */
-#else
-        run_splash();                       /* a single-program disc: PotatoDC's splash first */
-#endif
+        if (exit_has_ginboot())
+            theme_free_splash();            /* a Ginsu disc's program: no splash, the
+                                               Ginsu disc has its own, shown on the way back */
+        else
+            run_splash();                   /* a single-program disc: PotatoDC's splash first */
         settings_load();                    /* POTATODC.SYS on a VMU: after the splash, so its notice shows */
         printf("standalone: %s, exit to %s\n", g_cur.path, exit_target_name());
         if (start_program() != 0)

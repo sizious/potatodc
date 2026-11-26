@@ -1,6 +1,6 @@
 ! exitgo.s - start GinBoot (a Ginsu 1ST_READ.BIN) from PotatoDC.
 !
-! The hand-over of the Manifest exit loader (Manifest\disc\hacking\EXIT_LOADER,
+! The hand-over of the Manifest exit loader (Manifest\disc\patches\exit,
 ! confirmed on a console on 2026-11-11), unchanged except for its inputs:
 !
 !   r4 = GinBoot image, P2 (uncached) address, already un-inverted, in RAM

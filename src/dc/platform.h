@@ -20,6 +20,11 @@ int  ginsu_arg(int index, char *out, size_t size);
 /* The Ginsu base path (Ginsu.Path) as a /cd path, e.g. "/cd/VMU"; 0 when none. */
 int  ginsu_base_path(char *out, size_t size);
 
+/* Exit goes to GinBoot: started by a Ginsu menu (GinBoot read from the
+   disc), or built with GINBOOT=... (embedded copy) */
+int  exit_has_ginboot(void);
+/* The GinBoot file name, for the About screen, e.g. "1ST_READ.BIN" */
+const char *exit_ginboot_name(void);
 const char *exit_target_name(void);   /* "GinBoot", "dcload" or "BIOS" */
 void potato_exit(void) __attribute__((noreturn));
 

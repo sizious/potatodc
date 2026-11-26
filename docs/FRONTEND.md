@@ -9,11 +9,11 @@ For the core emulator engine, see [EMULATION.md](EMULATION.md); for save managem
 PotatoDC operates in one of two modes, determined at boot time:
 
 1. **Normal Browser Mode**: Activated when no game is embedded in the romdisk. Displays the interactive file browser, storage navigation, visual theme, and START menu.
-2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`), when the build names a program file on the disc (`make PROGRAM=...`), or when a Ginsu compilation menu names the program (on the command line, or by the executable's own name). Boots directly into the program without displaying the browser, after the splash screen; a build with a GinBoot exit (`make GINBOOT=`, for a compilation disc) skips the splash.
+2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`), when the build names a program file on the disc (`make PROGRAM=...`), or when a Ginsu compilation menu names the program (on the command line, or by the executable's own name). Boots directly into the program without displaying the browser, after the splash screen; the splash is skipped when the exit goes to GinBoot (started by a Ginsu menu, or built with `make GINBOOT=`).
 
 ### Standalone Execution from Disc (Ginsu Launch Context)
 
-On multi-game compilation discs (e.g. DreamAgain Intro Collection / Manifest), PotatoDC can run standalone without requiring each game to be embedded into the binary:
+On Ginsu discs, PotatoDC can run standalone without requiring each game to be embedded into the binary:
 
 1. A master menu launches PotatoDC through `GINSU.INI`'s `Ginsu.Command`.
 2. `GINXFER.BIN` writes execution parameters into a `GINSU_COMMAND_XFER` block located within PotatoDC's memory (`g_ginsu_context` in `src/dc/platform.c`): the command line, already split into arguments (each one NUL-terminated, an empty one at the end, as `gsGetArgV()` reads them), and the base path (`Ginsu.Path`).
@@ -97,7 +97,7 @@ Filter parameters are applied via `tv_filter_poll()` during `render_frame()` aft
 
 When selecting **Exit** from the START menu, PotatoDC shuts down through one of three pathways (`src/dc/platform.c`):
 
-1. **GinBoot**: Used when embedded at compile time (`make GINBOOT=...`). Quiesces hardware, flushes operand cache, copies GinBoot to `0x8C010000` via P2 space using a relocated RAM trampoline (`src/dc/exitgo.s`), restores registers, and transfers control via `rte`. GinBoot is stored bitwise-inverted (`tools/ginboot_inv.py`) so GINXFER does not overwrite it at launch.
+1. **GinBoot**: Used on a Ginsu disc. The image is taken from, in this order: the disc itself (`/cd/1ST_READ.BIN`, the disc's own binhacked boot binary, read at exit time) when a Ginsu menu started PotatoDC, accepted only if it holds a Ginsu context block like GinBoot does; then the copy embedded at compile time (`make GINBOOT=...`), stored bitwise-inverted (`tools/ginboot_inv.py`) so GINXFER does not overwrite it at launch. A single generic build (no `GINBOOT`) thus works on every Ginsu disc, and needs no rebuild when the disc's MSINFO changes. Either way, PotatoDC quiesces hardware, flushes operand cache, copies GinBoot to `0x8C010000` via P2 space using a relocated RAM trampoline (`src/dc/exitgo.s`), restores registers, and transfers control via `rte`. If neither image can be used, the next pathway is taken.
 2. **dcload**: If booted over dcload-ip or dcload-serial, returns control to `dc-tool`.
 3. **Dreamcast Dashboard**: Default fallback returning to the system BIOS menu.
 

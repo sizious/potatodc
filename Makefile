@@ -9,8 +9,11 @@
 #                                 the disc (path from the disc root; without an
 #                                 extension: NOICE.VMS, .DCI or .VMU). Forward slashes.
 #   make ... GINBOOT=path/1ST_READ.BIN
-#                                 exit starts that GinBoot (the menu disc's own,
-#                                 binhacked 1ST_READ.BIN) instead
+#                                 embeds that GinBoot (the Ginsu disc's own,
+#                                 binhacked 1ST_READ.BIN) as the exit's fallback:
+#                                 started by a Ginsu menu, exit first reads
+#                                 GinBoot from the disc (/cd/1ST_READ.BIN), so
+#                                 a build without GINBOOT also works there
 #   make ... THEME=dir            theme folder (default themes/default): layout
 #                                 (THEME.INI), background, font, splash, button
 #                                 icons, .png or .PVR; see themes/README.md

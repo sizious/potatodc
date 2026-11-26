@@ -172,7 +172,7 @@ their built-in theme. See [themes/README.md](themes/README.md) for full details.
 
 ## Single Executable for Multi-Game Compilations (Ginsu Discs)
 
-On discs featuring a Ginsu menu launcher (such as the DreamAgain Intro Collection), a single
+On discs featuring a Ginsu menu launcher, a single
 `POTATODC.BIN` build can serve every VMU title on the disc, without embedding them. Either name
 the program on its command line in `GINSU.INI` (quoted, as INI values stop at a space):
 
@@ -185,9 +185,9 @@ Manifest.Name = "Noice"
 
 or copy `POTATODC.BIN` once per program, named after it: when the menu launches
 `\VMU\PNA.BIN`, PotatoDC looks in the same directory for `PNA.VMS` (with `PNA.VMI`), then
-`PNA.DCI`, and finally `PNA.VMU`. Either way the game starts immediately. Build it once using
-the compilation's GinBoot (see [docs/FRONTEND.md](docs/FRONTEND.md)) so that exiting a game
-returns cleanly to the master menu.
+`PNA.DCI`, and finally `PNA.VMU`. Either way the game starts immediately, and exiting it
+returns cleanly to the Ginsu menu: PotatoDC reads the disc's GinBoot (`1ST_READ.BIN`) at exit
+time, so no special build is needed (see [docs/FRONTEND.md](docs/FRONTEND.md)).
 
 Without Ginsu, `make PROGRAM=/VMU/NOICE.VMS cdi` makes a disc that starts that program from
 the disc itself, without embedding it (a Dreamcast program cannot know its own file name, so it
@@ -196,8 +196,8 @@ is given at build time).
 ## Exiting PotatoDC
 
 Select **Exit** from the START menu. PotatoDC returns to the Dreamcast dashboard,
-or to dcload when running over a development connection. On compilation discs like the DreamAgain Intro Collection, it returns to the
-primary menu.
+or to dcload when running over a development connection. On Ginsu discs, it returns to the
+Ginsu menu.
 
 ## Building
 

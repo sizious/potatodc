@@ -91,5 +91,5 @@ Across 127 tested `.VMS` games and demos, PotatoDC's internal HLE BIOS routines 
 - Long-duration audio output fidelity on physical hardware.
 - Real-time LCD mirroring and blanking on physical VMUs across all four ports (A1-D1).
 - Physical VMU flash writing, verification beeps, and subsequent standalone execution on the VMU itself.
-- Standalone Ginsu exit hand-off back to the Manifest master menu.
+- Standalone Ginsu exit hand-off back to the Ginsu menu.
 - Dreamcast dashboard memory card manager verification of save file icons.
