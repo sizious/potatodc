@@ -24,6 +24,8 @@
 #include <string.h>
 
 #include "platform.h"
+#include "../bincheck/bincheck.h"
+#include "../bincheck/scramble.h"
 
 static int g_sd_mounted, g_ide_mounted;
 
@@ -194,13 +196,15 @@ int ginsu_base_path(char *out, size_t size)
  * image comes from, in this order:
  *
  *   - a file, read at exit time:
- *       - the one the build names (make EXITPROGRAM=/cd/...), any KOS path,
- *         taken as it is: nothing is embedded;
+ *       - the one the build names (make EXITPROGRAM=/cd/...), any KOS path:
+ *         nothing is embedded;
  *       - else, when a Ginsu menu started PotatoDC, EXIT_GINSU_FILE: the
  *         very binary the disc boots from (GinBoot), already binhacked with
  *         the disc's MSINFO, accepted only if it holds a Ginsu context block.
  *         A single generic PotatoDC thus fits every Ginsu disc, and doesn't
- *         need a rebuild when the disc's layout changes;
+ *         need a rebuild when the disc's layout changes.
+ *     Either file is unscrambled when libbincheck finds it scrambled (a
+ *     CD-R's 1ST_READ.BIN is);
  *   - the build (make EXITPROGRAM_EMBED=...), when the file can't be read or
  *     used. The copy is stored with all bits inverted (exitprog.o, created
  *     by the Makefile): GinBoot holds a Ginsu context block of 0x2000 bytes
@@ -296,6 +300,39 @@ static int ginboot_valid(const uint32_t *img, size_t words)
     return 0;
 }
 
+/*
+ * A boot binary on a CD-R (MIL-CD, the Ginsu discs' 1ST_READ.BIN) is stored
+ * scrambled, as the BIOS requires; read as a file it must be unscrambled.
+ * libbincheck (src/bincheck, from KallistiOS' utils/bincheck) tells whether
+ * it is, and unscrambles it. Returns the image to run: img itself, or its
+ * unscrambled copy (img is then freed); NULL when out of memory.
+ */
+static uint32_t *exit_descramble(uint32_t *img, size_t size, size_t words, const char *path)
+{
+    bincheck_result_t r;
+    uint32_t *plain;
+
+    if (!bincheck_analyze_buffer((const uint8_t *)img, size, NULL, &r) || !r.is_scrambled)
+        return img;                     /* unscrambled (or too small to tell): as it is */
+    if (!(plain = exit_alloc(words * 4, exit_area_end(size))))
+    {
+        printf("exit: cannot place the descrambled %s\n", path);
+        free(img);
+        return NULL;
+    }
+    plain[words - 1] = 0;
+    if (!bincheck_descramble_buffer((const uint8_t *)img, (uint8_t *)plain, size))
+    {
+        printf("exit: cannot descramble %s\n", path);
+        free(plain);
+        free(img);
+        return NULL;
+    }
+    printf("exit: %s descrambled\n", path);
+    free(img);
+    return plain;
+}
+
 /* The exit program read from its file; NULL when it can't be used */
 static uint32_t *exit_from_file(const char *path, size_t *words)
 {
@@ -321,13 +358,15 @@ static uint32_t *exit_from_file(const char *path, size_t *words)
         img[n - 1] = 0;                 /* a partial last word is padded with zeroes */
         if ((size_t)fs_read(f, img, size) != size)
             printf("exit: cannot read %s\n", path);
+        else if (!(img = exit_descramble(img, size, n, path)))
+            n = 0;                      /* freed by exit_descramble */
         else if (!exit_program_path[0] && !ginboot_valid(img, n))
             printf("exit: %s is not GinBoot\n", path);  /* only the implicit Ginsu file is checked */
         else
             *words = n;
-        if (*words != n)
+        if (!*words)
         {
-            free(img);
+            free(img);                  /* free(NULL) is fine */
             img = NULL;
         }
     }

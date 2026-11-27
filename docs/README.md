@@ -40,6 +40,7 @@ The technical documentation is organized into focused topical guides:
 | `src/dc/theme.c` | Theme engine: `THEME.INI` parsing, PVR texture loading, font atlas rendering, icon management | [themes/README.md](../themes/README.md) |
 | `src/dc/save.c` | Save game management, flash write debouncing, diff page saving, and settings persistence | [SAVES_SETTINGS.md](SAVES_SETTINGS.md) |
 | `src/dc/platform.c` | Storage device mounting, Ginsu launch context, and exit hand-off mechanisms (exit program/GinBoot, dcload, BIOS) | [FRONTEND.md](FRONTEND.md) |
+| `src/bincheck/` | libbincheck (KallistiOS `utils/bincheck`, BSD 2-Clause): tells whether the exit program is scrambled, and unscrambles it | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/exitgo.s` | Relocated RAM trampoline for jumping into the exit program (GinBoot) at `0x8C010000` | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/version.c` | Version and timestamp formatting displayed on splash and About screens | [BUILDING.md](BUILDING.md) |
 | `test/vmurun.c` | Headless execution runner: produces PNG frame contact sheets, WAV audio captures, and raw LCD logs | [TESTING.md](TESTING.md) |
