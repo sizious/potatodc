@@ -6,7 +6,7 @@ the top, the leftmost pixel in the high bit of each byte (the VMU LCD
 layout). Dark pixels (brightness under 50%) are the pixels that are on.
 
 Takes uncompressed BMPs of 1, 4, 8, 24 or 32 bits per pixel (what Paint and
-most editors save). Used by stage_theme.sh for a theme's VMUICON.bmp.
+most editors save). Used by stage_theme.sh for a theme's vmuicon.bmp.
 """
 import struct
 import sys

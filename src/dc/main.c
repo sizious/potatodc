@@ -99,7 +99,7 @@ static void fix_sound_driver(void)
 
 #define MAX_ENTRIES     256
 #define LIST_ROW        3       /* browser list: rows 3..12 */
-static int g_list_rows = 10;     /* list rows on screen (THEME.INI [list] rows) */
+static int g_list_rows = 10;     /* list rows on screen (theme.ini [list] rows) */
 #define LIST_ROWS       g_list_rows
 
 typedef struct
@@ -748,19 +748,19 @@ static const vms_file *selected_file(void)
 }
 
 /* ---------------------------------------------------------------------- */
-/* Text: FONT.PVR from the romdisk, else the BIOS font into a texture      */
+/* Text: font.pvr from the romdisk, else the BIOS font into a texture      */
 /* ---------------------------------------------------------------------- */
 /*
  * Two layouts:
- *   classic  rows 24 px apart from y=48 (BIOS font, or FONT.PVR at 13 px);
- *   panels   MAIN.PVR + FONT.PVR: text where THEME.INI says; by default the
+ *   classic  rows 24 px apart from y=48 (BIOS font, or font.pvr at 13 px);
+ *   panels   main.pvr + font.pvr: text where theme.ini says; by default the
  *            Manifest menu's 16 px grid (40x30) and its zones: A = path
  *            (row 4), B = list (rows 6-15, with a highlight bar), C =
  *            description (rows 19-24, 28 columns), D = right panel (col 31,
  *            rows 19-24), help line on row 28.
  */
 
-#define FONT_SIZE  13           /* classic layout with FONT.PVR: 40 columns = 520 px */
+#define FONT_SIZE  13           /* classic layout with font.pvr: 40 columns = 520 px */
 #define FONT_X     60           /* centred, inside the title-safe area */
 #define MAX_ITEMS  96
 #define LINE_BUF   64                 /* a text line, with its name marks */
@@ -777,7 +777,7 @@ typedef struct
 
 static txt_item   g_items[MAX_ITEMS];
 static int        g_nitems;
-static int        g_panels;          /* theme layout (MAIN + FONT): THEME.INI positions */
+static int        g_panels;          /* theme layout (MAIN + FONT): theme.ini positions */
 static int        g_bar_y = -1;      /* highlight bar behind the selected row */
 /* Confirmation popup (menu items that lose the running state): its box,
    drawn behind the text when w > 0 (see draw_text_layer) */
@@ -805,7 +805,7 @@ static char       g_notice[64];
 static uint64_t   g_notice_until;    /* ms */
 static int        g_notice_x, g_notice_y, g_notice_w, g_notice_h;
 
-/* VMU screen on the TV: big in the classic layout, where THEME.INI says in
+/* VMU screen on the TV: big in the classic layout, where theme.ini says in
    the theme layout (apply_layout) */
 static float      g_lcd_scale = 8;
 static int        g_lcd_x = (SCREEN_W - VMUE_LCD_W * 8) / 2, g_lcd_y = 72, g_bezel = 16;
@@ -847,7 +847,7 @@ static void strip_marks(char *dst, size_t size, const char *s)
     dst[o] = 0;
 }
 
-/* String at pixel (x, y), size px per character (FONT.PVR); fg is RGB565. */
+/* String at pixel (x, y), size px per character (font.pvr); fg is RGB565. */
 static void txt_at(int x, int y, int size, uint32_t fg, const char *s0)
 {
     txt_item *it;
@@ -867,7 +867,7 @@ static void txt_at(int x, int y, int size, uint32_t fg, const char *s0)
                           fg, BLACK, 16, false, s);
 }
 
-/* Theme layout: text with an ARGB colour (needs FONT.PVR); a name between
+/* Theme layout: text with an ARGB colour (needs font.pvr); a name between
    NAME_MARKs in the name colour (one item per part, the font is fixed-width) */
 static void txt_argb(int x, int y, int size, uint32_t argb, const char *s)
 {
@@ -963,7 +963,7 @@ static int scroll_step(int len, int cols)
     return 1;
 }
 
-/* Theme layout: an icon (BTN_*.PVR ...) at (x, y), size x size */
+/* Theme layout: an icon (btn_*.pvr ...) at (x, y), size x size */
 static int icon_at(int icon, int x, int y, int size)
 {
     txt_item *it;
@@ -1136,7 +1136,7 @@ static void draw_text_layer(void)
 static void update_lcd_texture(void)
 {
     int x, y;
-    /* pixel colours: THEME.INI [colors] lcd_on / lcd_off (defaults A4B49C / 222C3A) */
+    /* pixel colours: theme.ini [colors] lcd_on / lcd_off (defaults A4B49C / 222C3A) */
     int on_r = (g_theme.lcd_on >> 16) & 0xFF, on_g = (g_theme.lcd_on >> 8) & 0xFF, on_b = g_theme.lcd_on & 0xFF;
     int off_r = (g_theme.lcd_off >> 16) & 0xFF, off_g = (g_theme.lcd_off >> 8) & 0xFF, off_b = g_theme.lcd_off & 0xFF;
     vmue_get_lcd(&g_vmu, g_lcd_bits);
@@ -1160,7 +1160,7 @@ static void update_lcd_texture(void)
  * VMU status icons, as on the VMU's own screen under the dot matrix: file,
  * game, clock, flash (vmue_get_icons). Drawn in a strip under the emulated
  * screen, on the screen's background colour: lit icons in the pixel colour,
- * unlit ones as a faint tint (THEME.INI [icons]: show, size, gap).
+ * unlit ones as a faint tint (theme.ini [icons]: show, size, gap).
  */
 #define STRIP_ICONS     4       /* file, game, clock, flash */
 #define STRIP_ICON_PX   16      /* each icon's art, side by side in one texture */
@@ -1301,7 +1301,7 @@ static void mirror_to_real_vmu(void)
 }
 
 /* No program running (splash, file list, menu, About): the theme's VMU
-   icon (VMUICON.bmp), or a blank screen without one. Sent again only to a
+   icon (vmuicon.bmp), or a blank screen without one. Sent again only to a
    VMU plugged in since (see send_to_vmus), at most ~20 times/s. */
 static void icon_to_real_vmus(int force)
 {
@@ -1895,7 +1895,7 @@ static void draw_play_text(void)
     txt_upload();
 }
 
-/* ---- Theme layout (MAIN + FONT): positions from THEME.INI ------------- */
+/* ---- Theme layout (MAIN + FONT): positions from theme.ini ------------- */
 
 typedef struct
 {
@@ -2405,7 +2405,7 @@ static void menu_hint(int item, char *buf, size_t size)
     }
 }
 
-/* Credits: PotatoDC's own lines, then the theme's ABOUT.TXT, wrapped */
+/* Credits: PotatoDC's own lines, then the theme's about.txt, wrapped */
 static void add_credit(const char *s, int cols)
 {
     char lines[6][LINE_BUF];
@@ -2502,7 +2502,7 @@ static void build_credits(int cols)
     }
     for (i = 2; base[i]; i++)
         add_credit(base[i], cols);
-    if (t)                                  /* the theme's ABOUT.TXT, under a rule */
+    if (t)                                  /* the theme's about.txt, under a rule */
     {
         char line[160];
         memset(line, '-', (size_t)cols);
@@ -2789,7 +2789,7 @@ static void panel_menu(void)
     txt_box(&g_theme.title, 0, g_theme.text, g_playing ? "PotatoDC Menu - paused" : "PotatoDC Menu");
     if (g_confirm >= 0)
     {
-        /* the question in a box ([popup] in THEME.INI); START: yes, B: no */
+        /* the question in a box ([popup] in theme.ini); START: yes, B: no */
         static const help_item ask[] = { { ICON_START, "START", "Confirm" }, { ICON_B, "B", "Cancel" } };
         static const help_item ask_mode[] = { { ICON_START, "START", "Quit" }, { ICON_B, "B", "Keep playing" } };
         const theme_box *p = &g_theme.popup_text;
@@ -3077,7 +3077,7 @@ static void apply_layout(void)
         g_list_rows = 10;
         g_bezel_argb = THEME_BEZEL_DEFAULT;
     }
-    /* status icons strip under the screen (THEME.INI [icons]; always in the
+    /* status icons strip under the screen (theme.ini [icons]; always in the
        classic layout) */
     g_strip = (!g_panels || g_theme.icons_show) && g_theme.icons_size > 0
             ? g_theme.icons_gap + g_theme.icons_size : 0;
@@ -3115,7 +3115,7 @@ static void apply_layout(void)
 
 static uint32_t read_pads(void);
 
-/* The splash screen's text: the version always ([version] in THEME.INI),
+/* The splash screen's text: the version always ([version] in theme.ini),
    the title too when the theme has no SPLASH image */
 /* "v1.000 (...)" on the splash screen: [colors] version, else text */
 #define VERSION_COLOR (g_theme.version_color ? g_theme.version_color : g_theme.text)
@@ -3417,7 +3417,7 @@ int main(int argc, char **argv)
     else
     {
         storage_mount();
-        theme_load_external();              /* THEME folder on /sd, /cd, /pc */
+        theme_load_external();              /* theme folder on /sd, /cd, /pc */
         apply_layout();
         run_splash();
         load_bios(1);

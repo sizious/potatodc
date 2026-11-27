@@ -3,15 +3,15 @@
  *
  * Visual assets use Sega PVR format, matching DOSPVR output for Manifest:
  *
- *   MAIN.PVR   Supported PVR dimensions/formats (Manifest's BKGND.PVR, 512x512
+ *   main.pvr   Supported PVR dimensions/formats (Manifest's bkgnd.pvr, 512x512
  *              twiddled RGB565, is also accepted), stretched across 640x480;
- *   FONT.PVR   512x512 twiddled ARGB4444 font atlas in Manifest layout: 24x24 cells,
+ *   font.pvr   512x512 twiddled ARGB4444 font atlas in Manifest layout: 24x24 cells,
  *              21 per row, covering ASCII 32..255 (cell = code - 32), 16x16 glyphs
  *              in white on transparent so vertex coloring tints text; PotatoDC
  *              adds custom borders ([theme] font_edge; see font_apply_edge).
  *
- * Includes button icons (BTN_*.PVR, 32x32) and THEME.INI (layout and palette).
- * Assets are read from romdisk (/rd/THEME) or from an external THEME folder on
+ * Includes button icons (btn_*.pvr, 32x32) and theme.ini (layout and palette).
+ * Assets are read from romdisk (/rd/theme) or from an external theme folder on
  * SD card, optical disc, or host PC in normal mode; if omitted, PotatoDC falls back
  * to its built-in plain interface. See themes/README.md.
  */
@@ -35,7 +35,7 @@ typedef struct
 } pvr_image;
 
 static pvr_image g_bg, g_menu_bg, g_about_bg, g_font, g_splash;
-static char     *g_credits;         /* ABOUT.TXT of the theme, or NULL */
+static char     *g_credits;         /* about.txt of the theme, or NULL */
 static int draw_fullscreen(const pvr_image *im, float z);
 
 #define FONT_PITCH   24
@@ -61,7 +61,7 @@ static int draw_fullscreen(const pvr_image *im, float z);
 /* Limits on what a theme may ask for */
 #define LIST_ROWS_MAX  30     /* [list] rows: a 640x480 screen of 16 px rows */
 #define FONT_SIZE_MIN  4      /* smaller: [theme] font_size is ignored */
-#define ABOUT_TXT_MAX  16384  /* ABOUT.TXT: a bigger one is not read */
+#define ABOUT_TXT_MAX  16384  /* about.txt: a bigger one is not read */
 /* Sega .PVR file: "PVRT" header (after an optional "GBIX" block: "GBIX", a
    32-bit length, then that many bytes) */
 #define GBIX_LEN        4      /* the length's offset */
@@ -109,7 +109,7 @@ static unsigned twiddle(unsigned x, unsigned y)
     return i;
 }
 
-/* The mask from a 512x512 ARGB4444 FONT.PVR (twiddled or not) */
+/* The mask from a 512x512 ARGB4444 font.pvr (twiddled or not) */
 static void font_mask_from_4444(const uint8_t *p, int twiddled)
 {
     int x, y;
@@ -191,14 +191,14 @@ static int load_pvr(const char *path, pvr_image *img)
 }
 
 /* ---------------------------------------------------------------------- */
-/* Layout (THEME.INI)                                                      */
+/* Layout (theme.ini)                                                      */
 /* ---------------------------------------------------------------------- */
 
-/* Defaults: the Manifest menu's zones, so a theme without THEME.INI (or
-   Manifest's own BKGND.PVR) lines up with its panels. */
+/* Defaults: the Manifest menu's zones, so a theme without theme.ini (or
+   Manifest's own bkgnd.pvr) lines up with its panels. */
 theme_layout g_theme;
 
-/* a key THEME.INI did not set (see play_boxes): every byte UNSET_BYTE, so a
+/* a key theme.ini did not set (see play_boxes): every byte UNSET_BYTE, so a
    whole box can be marked with memset */
 #define UNSET_BYTE 0x80
 #define UNSET ((int)0x80808080)
@@ -310,7 +310,7 @@ static void set_box(theme_box *b, const char *key, int v)
 }
 
 /*
- * THEME.INI: "[section]" then "key = value" lines; ';' or '#' at the start
+ * theme.ini: "[section]" then "key = value" lines; ';' or '#' at the start
  * of a line is a comment; numbers are pixels, colours #RRGGBB or #AARRGGBB.
  * Unknown keys are ignored, missing ones keep their default.
  */
@@ -457,8 +457,8 @@ static void load_ini(const char *path)
 /* ---------------------------------------------------------------------- */
 
 static const char *const g_icon_names[ICON_COUNT] = {
-    "BTN_A", "BTN_B", "BTN_X", "BTN_Y", "BTN_STR", "BTN_DPUD", "BTN_DPLR",
-    "BTN_L", "BTN_R", "CURSOR", "ARROW_UP", "ARROW_DN"
+    "btn_a", "btn_b", "btn_x", "btn_y", "btn_str", "btn_dpud", "btn_dplr",
+    "btn_l", "btn_r", "cursor", "arrow_up", "arrow_dn"
 };
 static pvr_image g_icons[ICON_COUNT];
 
@@ -553,29 +553,40 @@ static int load_png(const char *path, pvr_image *img, int kind)
     return img->tex ? 0 : -1;
 }
 
-/* NAME.PVR, else NAME.PNG (or name.png); replaces what was loaded before */
+/* Opens dir/file: the lowercase name, as stage_theme.sh writes them, else
+   the same name in uppercase (an external theme folder made by hand, on a
+   case-sensitive file system). path gets the name opened; NULL when neither
+   is there. */
+static FILE *theme_fopen(const char *dir, const char *file, const char *mode, char *path, size_t size)
+{
+    char upper[32];
+    size_t i;
+    FILE *f;
+    snprintf(path, size, "%s/%s", dir, file);
+    if ((f = fopen(path, mode)) != NULL)
+        return f;
+    for (i = 0; file[i] && i < sizeof upper - 1; i++)
+        upper[i] = (char)toupper((unsigned char)file[i]);
+    upper[i] = 0;
+    snprintf(path, size, "%s/%s", dir, upper);
+    return fopen(path, mode);
+}
+
+/* name.pvr, else name.png; replaces what was loaded before */
 static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
 {
-    char path[64], lower[16];
+    char path[64], file[24];
     pvr_image img;
     FILE *f;
-    int i, pvr = 1;
-    /* the file there, if any: NAME.PVR, NAME.PNG, name.png */
-    snprintf(path, sizeof path, "%s/%s.PVR", dir, name);
-    f = fopen(path, "rb");
+    int pvr = 1;
+    /* the file there, if any: name.pvr, else name.png */
+    snprintf(file, sizeof file, "%s.pvr", name);
+    f = theme_fopen(dir, file, "rb", path, sizeof path);
     if (!f)
     {
         pvr = 0;
-        snprintf(path, sizeof path, "%s/%s.PNG", dir, name);
-        f = fopen(path, "rb");
-    }
-    if (!f)
-    {
-        for (i = 0; name[i] && i < (int)sizeof lower - 1; i++)
-            lower[i] = (char)tolower((unsigned char)name[i]);
-        lower[i] = 0;
-        snprintf(path, sizeof path, "%s/%s.png", dir, lower);
-        f = fopen(path, "rb");
+        snprintf(file, sizeof file, "%s.png", name);
+        f = theme_fopen(dir, file, "rb", path, sizeof path);
     }
     if (!f)
         return;
@@ -596,9 +607,9 @@ static void replace(pvr_image *dst, const char *dir, const char *name, int kind)
     g_font_loading = 0;
 }
 
-/* Redraw the font atlas with THEME.INI's edge (see FONT_PAD), once the
-   theme's files and THEME.INI are all loaded. FONT_EDGE_FONT for a FONT
-   already redrawn (a THEME folder's THEME.INI, without a FONT of its own):
+/* Redraw the font atlas with theme.ini's edge (see FONT_PAD), once the
+   theme's files and theme.ini are all loaded. FONT_EDGE_FONT for a FONT
+   already redrawn (a theme folder's theme.ini, without a FONT of its own):
    its white pixels only, all that is left of it. */
 static void font_apply_edge(void)
 {
@@ -668,8 +679,8 @@ static void font_apply_edge(void)
 }
 
 /* Load what a theme folder has; a file found replaces the one loaded before
-   (so a theme on the SD card overrides the built-in one). THEME.INI is read
-   over the defaults, not over an earlier THEME.INI. */
+   (so a theme on the SD card overrides the built-in one). theme.ini is read
+   over the defaults, not over an earlier theme.ini. */
 static uint8_t g_vmu_icon[VMUE_LCD_BYTES];    /* 48x32, 1 bit per pixel, VMU LCD layout */
 static int     g_has_vmu_icon;
 
@@ -679,9 +690,8 @@ static void load_images(const char *dir)
     char path[64];
     int i;
     FILE *f;
-    /* VMUICON.BIN: the 192-byte VMU picture made from VMUICON.bmp */
-    snprintf(path, sizeof path, "%s/VMUICON.BIN", dir);
-    f = fopen(path, "rb");
+    /* vmuicon.bin: the 192-byte VMU picture made from vmuicon.bmp */
+    f = theme_fopen(dir, "vmuicon.bin", "rb", path, sizeof path);
     if (f)
     {
         uint8_t buf[sizeof g_vmu_icon];
@@ -692,12 +702,12 @@ static void load_images(const char *dir)
         }
         fclose(f);
     }
-    replace(&g_bg, dir, "BKGND", KIND_BG);      /* Manifest's name for MAIN */
-    replace(&g_bg, dir, "MAIN", KIND_BG);
-    replace(&g_menu_bg, dir, "MENU", KIND_BG);
-    replace(&g_about_bg, dir, "ABOUT", KIND_BG);
-    replace(&g_splash, dir, "SPLASH", KIND_BG);
-    replace(&g_font, dir, "FONT", KIND_FONT);
+    replace(&g_bg, dir, "bkgnd", KIND_BG);      /* Manifest's name for main */
+    replace(&g_bg, dir, "main", KIND_BG);
+    replace(&g_menu_bg, dir, "menu", KIND_BG);
+    replace(&g_about_bg, dir, "about", KIND_BG);
+    replace(&g_splash, dir, "splash", KIND_BG);
+    replace(&g_font, dir, "font", KIND_FONT);
     for (i = 0; i < ICON_COUNT; i++)
         replace(&g_icons[i], dir, g_icon_names[i], KIND_ICON);
 }
@@ -707,8 +717,7 @@ static void load_dir(const char *dir)
     char path[64];
     FILE *f;
     load_images(dir);
-    snprintf(path, sizeof path, "%s/ABOUT.TXT", dir);
-    f = fopen(path, "rb");
+    f = theme_fopen(dir, "about.txt", "rb", path, sizeof path);
     if (f)
     {
         long n;
@@ -729,8 +738,7 @@ static void load_dir(const char *dir)
         }
         fclose(f);
     }
-    snprintf(path, sizeof path, "%s/THEME.INI", dir);
-    f = fopen(path, "r");
+    f = theme_fopen(dir, "theme.ini", "r", path, sizeof path);
     if (f)
     {
         fclose(f);
@@ -748,27 +756,32 @@ void theme_load(void)
 {
     layout_defaults(&g_theme);
     play_boxes(&g_theme);
-    load_dir("/rd/THEME");
+    load_dir("/rd/theme");
     font_apply_edge();
 }
 
-/* Normal mode: a THEME folder on the SD card, the disc or the PC
+/* Normal mode: a theme folder on the SD card, the disc or the PC
    (dcload) overrides the built-in theme, to try designs without rebuilding. */
 void theme_load_external(void)
 {
-    static const char *dirs[] = { "/pc/THEME", "/cd/THEME", "/sd/THEME" };
-    unsigned i;
+    /* each folder in lowercase, else in uppercase (as for theme_fopen) */
+    static const char *dirs[][2] = {
+        { "/pc/theme", "/pc/THEME" }, { "/cd/theme", "/cd/THEME" }, { "/sd/theme", "/sd/THEME" }
+    };
+    unsigned i, k;
     int found = 0;
     for (i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
-    {
-        DIR *d = opendir(dirs[i]);
-        if (!d) continue;
-        closedir(d);
-        load_dir(dirs[i]);
-        found = 1;
-    }
+        for (k = 0; k < 2; k++)
+        {
+            DIR *d = opendir(dirs[i][k]);
+            if (!d) continue;
+            closedir(d);
+            load_dir(dirs[i][k]);
+            found = 1;
+            break;
+        }
     if (found)
-        font_apply_edge();                  /* their FONT or THEME.INI */
+        font_apply_edge();                  /* their FONT or theme.ini */
 }
 
 int theme_draw_background(int screen, float z)

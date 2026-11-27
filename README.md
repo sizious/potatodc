@@ -20,7 +20,7 @@ VMU emulator for the PC, rewritten to run natively on the Dreamcast.
   have one
 - Sound emulation, with VMU status icons (file, game, clock, flash) displayed below the screen
 - Mirrors the game display to every VMU connected to a controller (slots A1, B1, C1, D1);
-  while no program is running, they display the PotatoDC icon (the theme's `VMUICON.bmp`), and are cleared upon exit
+  while no program is running, they display the PotatoDC icon (the theme's `vmuicon.bmp`), and are cleared upon exit
 - Copies programs to a physical VMU, complete with a progress bar and a completion beep from the VMU
 - Preserves your game progress on a physical VMU, just like a standard save
 - Television-friendly readability: text features a dark outline (2 px black by default), keeping
@@ -160,13 +160,13 @@ No BIOS files are distributed with PotatoDC.
 
 ## Custom Themes Without Rebuilding
 
-Create a folder named `THEME` at the root of your disc or SD card, and
+Create a folder named `theme` at the root of your disc or SD card, and
 place any custom theme files inside as PNG (or PVR) images:
-`MAIN.PNG` (640x480), `MENU.PNG` and `ABOUT.PNG` (optional distinct backgrounds for the file browser
+`main.png` (640x480), `menu.png` and `about.png` (optional distinct backgrounds for the file browser
 and About screens),
-`FONT.PNG` (512x512), button icons (`BTN_A.PNG`, etc., 32x32),
-`SPLASH.PNG`, and optionally `THEME.INI` (layout and colors) and
-`ABOUT.TXT`. Each provided file overrides the corresponding built-in asset in PotatoDC, while missing files
+`font.png` (512x512), button icons (`btn_a.png`, etc., 32x32),
+`splash.png`, and optionally `theme.ini` (layout and colors) and
+`about.txt`. Each provided file overrides the corresponding built-in asset in PotatoDC, while missing files
 retain their defaults. Files on an SD card take precedence over the optical disc. Single-program discs exclusively use
 their built-in theme. See [themes/README.md](themes/README.md) for full details.
 
@@ -226,7 +226,7 @@ cd_root/
                    directly into this folder
   bios/            Official VMU BIOS dumps (*.bin), if available; each dump
                    appears in the START menu's BIOS selection
-  THEME/           Optional theme for testing without rebuilding (see "Custom Themes
+  theme/           Optional theme for testing without rebuilding (see "Custom Themes
                    Without Rebuilding" above)
 ```
 

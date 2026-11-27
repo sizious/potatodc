@@ -1,33 +1,35 @@
 #!/bin/sh
 # stage_theme.sh THEME_DIR OUT_DIR [MAIN_FILE] [FONT_FILE]
 #
-# Stages a PotatoDC theme directory into OUT_DIR (embedded romdisk THEME directory);
-# internal source folders (src/, for PSDs and project assets) are skipped:
-#   THEME.INI          Copied directly
-#   ABOUT.TXT          Copied directly (credits text)
-#   NAME.PVR           Copied directly (uppercased)
-#   NAME.png           Converted via png2pvr.py: MAIN / MENU / ABOUT / SPLASH -> bg,
-#                      FONT -> font, all others (BTN_*, CURSOR, ARROW_*) -> icon
-#   BKGND.png / .PVR   Staged as MAIN (Manifest naming compatibility)
-#   VMUICON.bmp        Converted via bmp2vmu.py to VMUICON.BIN (48x32 icon for
-#                      connected VMUs when idle); existing VMUICON.BIN copied directly
-#   TEMPLATE*, README*, other files: Skipped
-# MAIN_FILE / FONT_FILE (.png or .PVR), if supplied, override the directory assets.
+# Stages a PotatoDC theme directory into OUT_DIR (embedded romdisk theme directory);
+# every staged file name is lowercase. Internal source folders (src/, for PSDs and
+# project assets) are skipped:
+#   theme.ini          Copied directly
+#   about.txt          Copied directly (credits text)
+#   name.pvr           Copied directly (lowercased)
+#   name.png           Converted via png2pvr.py: main / menu / about / splash -> bg,
+#                      font -> font, all others (btn_*, cursor, arrow_*) -> icon
+#   bkgnd.png / .pvr   Staged as main (Manifest naming compatibility)
+#   vmuicon.bmp        Converted via bmp2vmu.py to vmuicon.bin (48x32 icon for
+#                      connected VMUs when idle); existing vmuicon.bin copied directly
+#   template*, readme*, other files: Skipped
+# Source names may be in any case. MAIN_FILE / FONT_FILE (.png or .pvr), if
+# supplied, override the directory assets.
 here=$(dirname "$0")
 theme=$1; out=$2; main=$3; font=$4
 mkdir -p "$out" || exit 1
 
 convert() {     # convert SRC NAME
     src=$1; name=$2
-    [ "$name" = BKGND ] && name=MAIN
+    [ "$name" = bkgnd ] && name=main
     case "$name" in
-        MAIN|MENU|ABOUT|SPLASH) mode=bg ;;
-        FONT)         mode=font ;;
+        main|menu|about|splash) mode=bg ;;
+        font)         mode=font ;;
         *)            mode=icon ;;
     esac
     case "$src" in
-        *.png|*.PNG) python3 "$here/png2pvr.py" $mode "$src" "$out/$name.PVR" || exit 1 ;;
-        *)           cp "$src" "$out/$name.PVR" && echo "$out/$name.PVR: copied" ;;
+        *.png|*.PNG) python3 "$here/png2pvr.py" $mode "$src" "$out/$name.pvr" || exit 1 ;;
+        *)           cp "$src" "$out/$name.pvr" && echo "$out/$name.pvr: copied" ;;
     esac
 }
 
@@ -36,19 +38,19 @@ if [ -n "$theme" ] && [ -d "$theme" ]; then
         [ -f "$f" ] || continue
         dir=$(dirname "$f")
         base=$(basename "$f")
-        name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
+        name=$(echo "${base%.*}" | tr 'A-Z' 'a-z')
         ext=$(echo "${base##*.}" | tr 'A-Z' 'a-z')
-        case "$name" in TEMPLATE*|README*) continue ;; esac
+        case "$name" in template*|readme*) continue ;; esac
         case "$ext" in
-            ini) [ "$name" = THEME ] && cp "$f" "$out/THEME.INI" && echo "$out/THEME.INI: copied" ;;
-            txt) [ "$name" = ABOUT ] && cp "$f" "$out/ABOUT.TXT" && echo "$out/ABOUT.TXT: copied" ;;
+            ini) [ "$name" = theme ] && cp "$f" "$out/theme.ini" && echo "$out/theme.ini: copied" ;;
+            txt) [ "$name" = about ] && cp "$f" "$out/about.txt" && echo "$out/about.txt: copied" ;;
             pvr) convert "$f" "$name" ;;
-            png) [ -f "$dir/$name.PVR" ] || [ -f "$dir/$name.pvr" ] || convert "$f" "$name" ;;
-            bmp) [ "$name" = VMUICON ] && { python3 "$here/bmp2vmu.py" "$f" "$out/VMUICON.BIN" || exit 1; } ;;
-            bin) [ "$name" = VMUICON ] && cp "$f" "$out/VMUICON.BIN" && echo "$out/VMUICON.BIN: copied" ;;
+            png) ls "$dir" | tr 'A-Z' 'a-z' | grep -qx "$name.pvr" || convert "$f" "$name" ;;
+            bmp) [ "$name" = vmuicon ] && { python3 "$here/bmp2vmu.py" "$f" "$out/vmuicon.bin" || exit 1; } ;;
+            bin) [ "$name" = vmuicon ] && cp "$f" "$out/vmuicon.bin" && echo "$out/vmuicon.bin: copied" ;;
         esac
     done
 fi
-[ -n "$main" ] && convert "$main" MAIN
-[ -n "$font" ] && convert "$font" FONT
+[ -n "$main" ] && convert "$main" main
+[ -n "$font" ] && convert "$font" font
 exit 0

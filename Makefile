@@ -19,9 +19,9 @@
 #                                 disc's own binhacked GinBoot) as the exit's
 #                                 fallback, when the file above can't be used
 #   make ... THEME=dir            theme folder (default themes/default): layout
-#                                 (THEME.INI), background, font, splash, button
-#                                 icons, .png or .PVR; see themes/README.md
-#   make ... MAIN=file FONT=file  replace one file of the theme (.png or .PVR)
+#                                 (theme.ini), background, font, splash, button
+#                                 icons, .png or .pvr; see themes/README.md
+#   make ... MAIN=file FONT=file  replace one file of the theme (.png or .pvr)
 #   make ... BIOS=file            embed an official VMU BIOS dump (64 KB) as
 #                                 VMU_BIOS.BIN; without it the built-in BIOS
 #                                 stand-ins are used. Normal mode also looks
@@ -94,7 +94,7 @@ endif
 
 KOS_CFLAGS += $(OPTIMIZE) -Wall -I$(KOS_PORTS)/include $(EXTRA_CFLAGS)   # kos-ports: libpng (theme PNGs at runtime)
 
-# Theme folder, built into the romdisk as /rd/THEME (see themes/README.md);
+# Theme folder, built into the romdisk as /rd/theme (see themes/README.md);
 # THEME= (empty) for none.
 THEME ?= themes/default
 
@@ -147,7 +147,7 @@ ifdef VMS
 else
 	echo "PotatoDC" > $(ROMDISK)/EMPTY.TXT
 endif
-	sh tools/stage_theme.sh "$(THEME)" $(ROMDISK)/THEME "$(MAIN)" "$(FONT)"
+	sh tools/stage_theme.sh "$(THEME)" $(ROMDISK)/theme "$(MAIN)" "$(FONT)"
 ifdef BIOS
 	cp "$(BIOS)" $(ROMDISK)/VMU_BIOS.BIN
 endif

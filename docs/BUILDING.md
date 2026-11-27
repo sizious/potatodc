@@ -34,7 +34,7 @@ cd_root/
                    directly into this folder
   bios/            Official VMU BIOS dumps (*.bin), if available; each dump
                    appears in the START menu's BIOS selection
-  THEME/           Optional theme for testing without rebuilding (see themes/README.md)
+  theme/           Optional theme for testing without rebuilding (see themes/README.md)
 ```
 
 - Any additional files and folders can be placed here; all contents appear in the file browser under `/cd`.
@@ -46,8 +46,8 @@ cd_root/
 | Flag | Default | Description |
 |---|---|---|
 | `THEME=dir` | `themes/default` | Selects theme to embed into romdisk (`THEME=` disables theme for plain UI) |
-| `MAIN=file` | (theme default) | Overrides background image (`.png` or `.PVR`) |
-| `FONT=file` | (theme default) | Overrides bitmap font atlas (`.png` or `.PVR`) |
+| `MAIN=file` | (theme default) | Overrides background image (`.png` or `.pvr`) |
+| `FONT=file` | (theme default) | Overrides bitmap font atlas (`.png` or `.pvr`) |
 | `BIOS=dump.bin` | (none) | Embeds a 64 KB official VMU BIOS dump into romdisk as `VMU_BIOS.BIN` |
 | `VERSION=x.xxx` | `1.000` | Overrides version string displayed on splash, About screen, and disc `IP.BIN` |
 | `IDE=1` | (disabled) | Enables G1 ATA / IDE hard drive probe (`/ide`); disabled by default to avoid Demul hangs |

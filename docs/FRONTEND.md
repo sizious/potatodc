@@ -65,10 +65,10 @@ All UI text and elements are constrained within standard TV title-safe zones (x:
 
 ### VMU LCD Screen Emulation
 
-- **Scaling & Positioning**: Configured via `[lcd]` in `THEME.INI` (`scale`, `x`, `y`, `bezel`). The default layout uses 8x scale (384x256 pixels). Decimal scaling factors are supported while preserving the native 3:2 aspect ratio.
+- **Scaling & Positioning**: Configured via `[lcd]` in `theme.ini` (`scale`, `x`, `y`, `bezel`). The default layout uses 8x scale (384x256 pixels). Decimal scaling factors are supported while preserving the native 3:2 aspect ratio.
 - **Phosphor Persistence**: Simulated grayscale persistence (`PERSIST = 96`) blends pixel states between frames to accurately reproduce VMU LCD response and software grayscale modulation.
 - **Status Indicators**: VMU status icons (file, game, clock, flash) mapped to XRAM bank 2 (`$181`-`$184`) are rendered horizontally below the virtual LCD.
-- **Real-Time Controller Mirroring**: The LCD framebuffer is mirrored in real time to the VMU in slot 1 of every connected controller (A1, B1, C1, D1), rotated 180 degrees to account for the inverted controller VMU slot. While idle in menus or browser, connected VMUs display the theme icon (`VMUICON.bmp`).
+- **Real-Time Controller Mirroring**: The LCD framebuffer is mirrored in real time to the VMU in slot 1 of every connected controller (A1, B1, C1, D1), rotated 180 degrees to account for the inverted controller VMU slot. While idle in menus or browser, connected VMUs display the theme icon (`vmuicon.bmp`).
 
 ### Television Video Filtering (PVR Scaler)
 

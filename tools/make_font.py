@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-make_font.py - Build FONT.png, the Manifest bitmap font atlas.
+make_font.py - Build font.png, the Manifest bitmap font atlas.
 
 Atlas: 512x512 RGBA, cell pitch 24, 21 columns, glyphs for codes 32..255.
  - 32..126   : ASCII from Topaz_a500 TTF (original pipeline: render at
@@ -10,12 +10,12 @@ Atlas: 512x512 RGBA, cell pitch 24, 21 columns, glyphs for codes 32..255.
                letters and symbols present in the TTF use the same
                pipeline as ASCII. Unsupported codes stay transparent.
 Glyphs are white on transparent, with no edge: PotatoDC adds it when it loads
-the font ([theme] font_edge in THEME.INI: a 2 px black outline by default).
+the font ([theme] font_edge in theme.ini: a 2 px black outline by default).
 --shadow bakes the old drop shadow instead (opaque black, offset +2,+2), for
 a theme with font_edge = font. Graphics glyphs (0xB0-0xDF) never get one, so
 runs of blocks/lines tile seamlessly and shades keep their transparency holes.
 
-Usage: make_font.py [--shadow]   (writes FONT.png)
+Usage: make_font.py [--shadow]   (writes font.png)
 """
 import sys
 from PIL import Image, ImageDraw, ImageFont
@@ -191,6 +191,6 @@ for code in range(FIRST, LAST + 1):
     cell.paste((255, 255, 255, 255), (0, 0), mask)
     atlas.paste(cell, (cx, cy))
 
-atlas.save('FONT.png')
+atlas.save('font.png')
 print('glyphs: %d  blank: %s' % (len(covered),
       ' '.join('%02X' % b for b in blank)))

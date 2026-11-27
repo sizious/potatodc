@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* The screen PotatoDC draws (and THEME.INI's coordinates) */
+/* The screen PotatoDC draws (and theme.ini's coordinates) */
 #define SCREEN_W 640
 #define SCREEN_H 480
 
@@ -15,15 +15,15 @@
 #define THEME_BEZEL_DEFAULT 0xFF303840u
 
 /*
- * A theme resides in a directory (embedded in romdisk as /rd/THEME, or provided
- * via a THEME folder on an SD card, optical disc, or host PC in normal mode):
- *   MAIN.PVR    Main background image       FONT.PVR    Bitmap font atlas
- *   MENU.PVR    Background for list, menu, credits, and copy screens
+ * A theme resides in a directory (embedded in romdisk as /rd/theme, or provided
+ * via a theme folder on an SD card, optical disc, or host PC in normal mode):
+ *   main.pvr    Main background image       font.pvr    Bitmap font atlas
+ *   menu.pvr    Background for list, menu, credits, and copy screens
  *               (optional: MAIN is then used exclusively for gameplay)
- *   ABOUT.PVR   Background for About screen (optional: falls back to MENU or MAIN)
- *   BTN_*.PVR   Button icons                THEME.INI   Layout and color definitions
- *   SPLASH.PVR  Splash screen (not in a build with GinBoot)
- *   ABOUT.TXT   Additional text appended to About screen credits
+ *   about.pvr   Background for About screen (optional: falls back to MENU or MAIN)
+ *   btn_*.pvr   Button icons                theme.ini   Layout and color definitions
+ *   splash.pvr  Splash screen (not in a build with GinBoot)
+ *   about.txt   Additional text appended to About screen credits
  * See themes/README.md.
  */
 
@@ -31,7 +31,7 @@
    an outline, or none */
 enum { FONT_EDGE_FONT, FONT_EDGE_SHADOW, FONT_EDGE_OUTLINE, FONT_EDGE_NONE };
 
-/* Button / list icons (BTN_A.PVR, ... in the theme folder) */
+/* Button / list icons (btn_a.pvr, ... in the theme folder) */
 enum
 {
     ICON_A, ICON_B, ICON_X, ICON_Y, ICON_START, ICON_DPAD_UD, ICON_DPAD_LR,
@@ -86,9 +86,9 @@ typedef struct
 
 extern theme_layout g_theme;
 
-/* Load /rd/THEME (call after pvr_init). */
+/* Load /rd/theme (call after pvr_init). */
 void theme_load(void);
-/* Normal mode, after the storage is mounted: /pc, /cd, /sd THEME folders. */
+/* Normal mode, after the storage is mounted: /pc, /cd, /sd theme folders. */
 void theme_load_external(void);
 
 int  theme_has_font(void);
@@ -97,10 +97,10 @@ int  theme_has_icon(int icon);
 int  theme_has_splash(void);
 /* Free the splash image once it has been shown (or will not be). */
 void theme_free_splash(void);
-/* The picture for the real VMUs while no program runs (VMUICON.BIN, 192
+/* The picture for the real VMUs while no program runs (vmuicon.bin, 192
    bytes: 48x32, 6 bytes per row, left pixel = high bit), or NULL */
 const uint8_t *theme_vmu_icon(void);
-/* The theme's ABOUT.TXT (text, lines separated by newlines), or NULL. */
+/* The theme's about.txt (text, lines separated by newlines), or NULL. */
 const char *theme_credits(void);
 
 /* Full-screen background / splash image in the opaque list; 0 if there is none.
@@ -113,7 +113,7 @@ int  theme_draw_splash(float z);
 /* An icon (TR list), size x size at (x, y); 0 if the theme has none. */
 int  theme_draw_icon(int icon, float x, float y, float size, float z);
 
-/* Text with the FONT.PVR atlas (TR list): theme_text_begin() once per frame,
+/* Text with the font.pvr atlas (TR list): theme_text_begin() once per frame,
  * then theme_text() per string; size = pixels per character (atlas: 16). */
 void theme_text_begin(float z);
 void theme_text(float x, float y, float size, uint32_t argb, const char *s);

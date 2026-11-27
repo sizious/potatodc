@@ -6,7 +6,7 @@ Boxes = suggested panels; light bands = where text is drawn (16 px rows of
 the panel layout, glyphs 16x16 + their edge); dashed = the VMU screen while
 a program plays, and the copy progress bar. Draw your MAIN (and MENU, ABOUT) over it.
 The coordinates are the default theme's (themes/default: menu.png's panels,
-THEME.INI's text, VMU screen and progress bar).
+theme.ini's text, VMU screen and progress bar).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,7 +42,7 @@ for y in range(H):
 box(32, 24, 608, 456, (90, 90, 90), dashed=True)
 
 # The default theme (themes/default): its MENU panels (black-framed bars in
-# menu.png) and where its THEME.INI puts the text. The MAIN (play) screen
+# menu.png) and where its theme.ini puts the text. The MAIN (play) screen
 # has the top and help bars only; ABOUT has its own layout ([about]).
 PANEL = (220, 230, 255)
 PANELS = [

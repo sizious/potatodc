@@ -11,7 +11,7 @@ The technical documentation is organized into focused topical guides:
 - **[EMULATION.md](EMULATION.md)**: VMU emulation core architecture, Sanyo LC86K87 CPU details, memory mapping, core public C API, High-Level Emulation (HLE) BIOS routines, official BIOS auto-detection, "Run BIOS" mode, and file formats (`.VMS`, `.DCI`, `.VMU`).
 - **[SAVES_SETTINGS.md](SAVES_SETTINGS.md)**: Save data diff engine, flash write tracking, VMU save file structure (`PDCS`), persistent settings (`POTATODC.SYS`), and the physical VMU copy routine.
 - **[TESTING.md](TESTING.md)**: Host PC testing tools (`hletest`, `vmurun`, `vmubatch`, `vmutrace`), compatibility results across 127 tested games, and physical console validation status.
-- **[themes/README.md](../themes/README.md)**: Visual theme engine, PVR texture formats, font atlas layout, procedural text outline generation, and `THEME.INI` configuration parameters.
+- **[themes/README.md](../themes/README.md)**: Visual theme engine, PVR texture formats, font atlas layout, procedural text outline generation, and `theme.ini` configuration parameters.
 
 ---
 
@@ -37,7 +37,7 @@ The technical documentation is organized into focused topical guides:
 | `src/core/vmu_dci.c` | Nexus DCI card dump decoder: directory entry parsing and 4-byte endian correction | [EMULATION.md](EMULATION.md) |
 | `src/core/vmu_image.c` | `.VMU` flash image extractor (128 KB): root block, directory records, and FAT traversal; game or data detection for bare VMS files | [EMULATION.md](EMULATION.md) |
 | `src/dc/main.c` | Frontend lifecycle, operating modes, browser list, CD lid polling, menus, settings, splash animation, LCD mirroring | [FRONTEND.md](FRONTEND.md) |
-| `src/dc/theme.c` | Theme engine: `THEME.INI` parsing, PVR texture loading, font atlas rendering, icon management | [themes/README.md](../themes/README.md) |
+| `src/dc/theme.c` | Theme engine: `theme.ini` parsing, PVR texture loading, font atlas rendering, icon management | [themes/README.md](../themes/README.md) |
 | `src/dc/save.c` | Save game management, flash write debouncing, diff page saving, and settings persistence | [SAVES_SETTINGS.md](SAVES_SETTINGS.md) |
 | `src/dc/platform.c` | Storage device mounting, Ginsu launch context, and exit hand-off mechanisms (exit program/GinBoot, dcload, BIOS) | [FRONTEND.md](FRONTEND.md) |
 | `src/bincheck/` | libbincheck (KallistiOS `utils/bincheck`, BSD 2-Clause): tells whether the exit program is scrambled, and unscrambles it | [FRONTEND.md](FRONTEND.md) |
@@ -51,8 +51,8 @@ The technical documentation is organized into focused topical guides:
 | `tools/png2pvr.py` | Bidirectional converter between PNG and Sega PVR texture formats | [themes/README.md](../themes/README.md) |
 | `tools/stage_theme.sh` | Prepares and converts theme assets for embedding into the romdisk | [themes/README.md](../themes/README.md) |
 | `tools/vms2dci.py` | Bidirectional converter between VMS (+VMI) and DCI formats (`-d`) | [EMULATION.md](EMULATION.md) |
-| `tools/make_font.py` | Generates the font atlas (`FONT.png`) from Topaz a500 TTF | [themes/README.md](../themes/README.md) |
-| `tools/bmp2vmu.py` | Converts `VMUICON.bmp` to the 192-byte `VMUICON.BIN` shown on physical VMUs | [themes/README.md](../themes/README.md) |
+| `tools/make_font.py` | Generates the font atlas (`font.png`) from Topaz a500 TTF | [themes/README.md](../themes/README.md) |
+| `tools/bmp2vmu.py` | Converts `vmuicon.bmp` to the 192-byte `vmuicon.bin` shown on physical VMUs | [themes/README.md](../themes/README.md) |
 | `tools/make_trigger_icons.py` | Generates the `BTN_L` / `BTN_R` icons from a font atlas | [themes/README.md](../themes/README.md) |
 | `tools/make_template.py` | Draws the layout template (`themes/TEMPLATE.png`) | [themes/README.md](../themes/README.md) |
 | `tools/exitprog_inv.py` | Inverts the embedded exit program's bits to prevent false signature matches during build packaging | [FRONTEND.md](FRONTEND.md) |
