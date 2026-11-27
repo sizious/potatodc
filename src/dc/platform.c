@@ -80,6 +80,67 @@ int storage_has_dcload(void)
 }
 
 /* ---------------------------------------------------------------------- */
+/* CD read mode fix for GDEMU                                              */
+/* ---------------------------------------------------------------------- */
+
+/* KOS picks the data track read mode from the disc type reported by the
+   drive: CD-ROM XA (Mode 2) only when the type is CD_CDROM_XA, Mode 1
+   otherwise. GDEMU reports every image as a GD-ROM (0x80), so a MIL-CD data
+   track (Mode 2) is read as Mode 1 and fs_iso9660 cannot find the volume
+   descriptor ("No device found."). cdrom_reinit() is wrapped at link time
+   (-Wl,--wrap=cdrom_reinit, also used by fs_iso9660): after the normal init,
+   the volume descriptor is probed and the other read mode is tried when it
+   cannot be read. Real CD-ROM drives report the right type and are left
+   untouched. */
+
+#ifndef CD_GDROM
+#define CD_GDROM 0x80
+#endif
+
+int __real_cdrom_reinit(void);
+
+/* 1 if the ISO 9660 volume descriptor of the data track can be read,
+   0 if it cannot, -1 if there is no data track to probe. */
+static int cd_probe_volume(void)
+{
+    static cd_toc_t toc;
+    static uint8_t sector[2048] __attribute__((aligned(32)));
+    uint32_t base;
+
+    if (cdrom_read_toc(&toc, false) != ERR_OK)
+        return -1;
+    base = cdrom_locate_data_track(&toc);
+    if (!base)
+        return -1;
+    if (cdrom_read_sectors_ex(sector, base + 16, 1, false) != ERR_OK)
+        return 0;
+    return memcmp(sector + 1, "CD001", 5) == 0;
+}
+
+int __wrap_cdrom_reinit(void)
+{
+    int status, type, r;
+
+    r = __real_cdrom_reinit();
+    if (r != ERR_OK)
+        return r;
+    if (cdrom_get_status(&status, &type) < 0 || type != CD_GDROM)
+        return r;
+    if (cd_probe_volume() != 0)
+        return r;
+
+    /* 2048 = CD-ROM XA (Mode 2 Form 1) data, 2048-byte sectors */
+    r = cdrom_reinit_ex(CDROM_READ_DEFAULT, 2048, 2048);
+    if (r == ERR_OK && cd_probe_volume() == 1) {
+        printf("cd: GD-ROM type reported, Mode 2 data track, read mode switched\n");
+        return r;
+    }
+
+    printf("cd: volume descriptor unreadable in both read modes\n");
+    return __real_cdrom_reinit();
+}
+
+/* ---------------------------------------------------------------------- */
 /* Ginsu launch context                                                    */
 /* ---------------------------------------------------------------------- */
 /*

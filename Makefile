@@ -132,7 +132,7 @@ $(B)/%.o: src/%.s
 	$(KOS_AS) $(KOS_AFLAGS) $< -o $@
 
 $(TARGET): $(OBJS)
-	kos-cc -o $(TARGET) $(OBJS) -L$(KOS_PORTS)/lib -lpng -lz -lkosfat -lm -Wl,--wrap=vmu_block_write -Wl,--wrap=vmu_block_read
+	kos-cc -o $(TARGET) $(OBJS) -L$(KOS_PORTS)/lib -lpng -lz -lkosfat -lm -Wl,--wrap=vmu_block_write -Wl,--wrap=vmu_block_read -Wl,--wrap=cdrom_reinit
 
 # ---------------------------------------------------------------- romdisk --
 
