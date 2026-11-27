@@ -8,12 +8,16 @@
 #   make PROGRAM=/VMU/NOICE.VMS   standalone mode, the program staying a file on
 #                                 the disc (path from the disc root; without an
 #                                 extension: NOICE.VMS, .DCI or .VMU). Forward slashes.
-#   make ... GINBOOT=path/1ST_READ.BIN
-#                                 embeds that GinBoot (the Ginsu disc's own,
-#                                 binhacked 1ST_READ.BIN) as the exit's fallback:
-#                                 started by a Ginsu menu, exit first reads
-#                                 GinBoot from the disc (/cd/1ST_READ.BIN), so
-#                                 a build without GINBOOT also works there
+#   make ... EXITPROGRAM=/cd/1ST_READ.BIN
+#                                 exit program, read at exit time from that
+#                                 KOS path (/cd, /pc, /sd...) and started in
+#                                 place of dcload or the BIOS; nothing is
+#                                 embedded. Without it, a PotatoDC started by a
+#                                 Ginsu menu reads GinBoot from /cd/1ST_READ.BIN
+#   make ... EXITPROGRAM_EMBED=path/1ST_READ.BIN
+#                                 embeds that exit program (e.g. the Ginsu
+#                                 disc's own binhacked GinBoot) as the exit's
+#                                 fallback, when the file above can't be used
 #   make ... THEME=dir            theme folder (default themes/default): layout
 #                                 (THEME.INI), background, font, splash, button
 #                                 icons, .png or .PVR; see themes/README.md
@@ -40,7 +44,7 @@
 # (the copy screen only, nothing written), AUTOEXIT=<seconds>, DEBUG=1 (-O0
 # and debug info, and gdb_init() at start-up: PotatoDC waits for GDB over
 # dcload or serial), EXTRA_CFLAGS=...
-# Change of VMS, GINBOOT, BIOS or the defines: run "make clean" first.
+# Change of VMS, EXITPROGRAM_EMBED, BIOS or the defines: run "make clean" first.
 #
 # Everything the build makes goes to build/.
 #
@@ -53,12 +57,16 @@ BUILD_DATE := $(shell date +%Y%m%d)
 B       = build
 TARGET  = $(B)/potatodc.elf
 OBJS    = $(B)/dc/main.o $(B)/dc/platform.o $(B)/dc/theme.o $(B)/dc/save.o $(B)/dc/exitgo.o $(B)/dc/version.o \
-          $(B)/core/vmu.o $(B)/core/vmu_hle.o $(B)/core/vmu_dci.o $(B)/core/vmu_image.o $(B)/romdisk.o
+          $(B)/core/vmu.o $(B)/core/vmu_hle.o $(B)/core/vmu_dci.o $(B)/core/vmu_image.o $(B)/romdisk.o \
+          $(B)/exitprog_cfg.o
 ROMDISK = $(B)/romdisk
 
 ifdef GINBOOT
-OBJS += $(B)/ginboot.o $(B)/ginboot_name.o
-KOS_CFLAGS += -DHAVE_GINBOOT
+$(error GINBOOT was renamed: EXITPROGRAM_EMBED=file embeds the exit program, EXITPROGRAM=/cd/... only reads it at exit)
+endif
+ifdef EXITPROGRAM_EMBED
+OBJS += $(B)/exitprog.o
+KOS_CFLAGS += -DHAVE_EXIT_EMBED
 endif
 ifdef AUTOCOPY
 KOS_CFLAGS += -DAUTOCOPY=$(AUTOCOPY)
@@ -151,18 +159,22 @@ $(B)/romdisk.o: stage
 	$(KOS_CC) -o $@ -r $(B)/romdisk_tmp.o $(KOS_LIB_PATHS) -Wl,--whole-archive -lromdiskbase -nostdlib
 	rm $(B)/romdisk_tmp.c $(B)/romdisk_tmp.o
 
-# GinBoot is stored inverted, see src/dc/platform.c
-# (no dependency on $(GINBOOT): "C:/..." paths break make rules; rebuilt every time)
-$(B)/ginboot.o: FORCE
+# The embedded exit program is stored inverted, see src/dc/platform.c
+# (no dependency on $(EXITPROGRAM_EMBED): "C:/..." paths break make rules; rebuilt every time)
+$(B)/exitprog.o: FORCE
 	@mkdir -p $(B)
-	python3 tools/ginboot_inv.py "$(GINBOOT)" $(B)/ginboot.inv
-	$(KOS_BASE)/utils/bin2o/bin2o $(B)/ginboot.inv ginboot_inv $@
+	python3 tools/exitprog_inv.py "$(EXITPROGRAM_EMBED)" $(B)/exitprog.inv
+	$(KOS_BASE)/utils/bin2o/bin2o $(B)/exitprog.inv exitprog_inv $@
 
-# Its file name, for the About screen ("Exit: 1ST_READ.BIN")
-$(B)/ginboot_name.o: FORCE
+# The exit program's path (EXITPROGRAM) and the embedded one's file name, for
+# the About screen ("Exit: 1ST_READ.BIN"); "" when not set. Written by the
+# shell's printf, not passed with -D: MSYS would turn "/cd/..." into a
+# Windows path for the compiler. Rebuilt every time.
+$(B)/exitprog_cfg.o: FORCE
 	@mkdir -p $(B)
-	printf 'const char ginboot_name[] = "%s";\n' "$(notdir $(GINBOOT))" > $(B)/ginboot_name.c
-	kos-cc -c $(B)/ginboot_name.c -o $@
+	printf 'const char exit_program_path[] = "%s";\nconst char exit_embed_name[] = "%s";\n' \
+		"$(EXITPROGRAM)" "$(notdir $(EXITPROGRAM_EMBED))" > $(B)/exitprog_cfg.c
+	kos-cc -c $(B)/exitprog_cfg.c -o $@
 
 # ---------------------------------------------------------------- outputs --
 

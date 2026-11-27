@@ -6,9 +6,10 @@
  * with IDE=1, a G1 ATA (IDE) device on /ide; first FAT partition of each.
  *
  * Exit, in this order:
- *   - GinBoot: a Ginsu disc gets its menu back
- *     without the BIOS. Read from the disc when a Ginsu menu started
- *     PotatoDC, else the copy the build embeds (make GINBOOT=...),
+ *   - the exit program (GinBoot on a Ginsu disc, which gets its menu back
+ *     without the BIOS): read from the file the build names (make
+ *     EXITPROGRAM=...), else from the disc when a Ginsu menu started
+ *     PotatoDC, else the copy the build embeds (make EXITPROGRAM_EMBED=...),
  *   - dcload, when PotatoDC was started from dcload-ip / dcload-serial,
  *   - the BIOS menu otherwise.
  */
@@ -184,18 +185,24 @@ int ginsu_base_path(char *out, size_t size)
 }
 
 /* ---------------------------------------------------------------------- */
-/* GinBoot                                                                 */
+/* Exit program                                                            */
 /* ---------------------------------------------------------------------- */
 /*
- * GinBoot is the boot program of a Ginsu disc: exiting to it brings the
- * disc's menu back without the BIOS. Its image comes from, in this order:
+ * The exit program is a Dreamcast binary that PotatoDC starts on exit, in
+ * place of dcload or the BIOS; on a Ginsu disc it is GinBoot, the disc's
+ * boot program, which brings the disc's menu back without the BIOS. Its
+ * image comes from, in this order:
  *
- *   - the disc, when a Ginsu menu started PotatoDC: GINBOOT_DISC_FILE is the
- *     very binary the disc boots from, already binhacked with the disc's
- *     MSINFO. A single generic PotatoDC thus fits every Ginsu disc,
- *     and doesn't need a rebuild when the disc's layout changes;
- *   - the build (make GINBOOT=...), when the disc one can't be read or isn't
- *     GinBoot. The copy is stored with all bits inverted (ginboot.o, created
+ *   - a file, read at exit time:
+ *       - the one the build names (make EXITPROGRAM=/cd/...), any KOS path,
+ *         taken as it is: nothing is embedded;
+ *       - else, when a Ginsu menu started PotatoDC, EXIT_GINSU_FILE: the
+ *         very binary the disc boots from (GinBoot), already binhacked with
+ *         the disc's MSINFO, accepted only if it holds a Ginsu context block.
+ *         A single generic PotatoDC thus fits every Ginsu disc, and doesn't
+ *         need a rebuild when the disc's layout changes;
+ *   - the build (make EXITPROGRAM_EMBED=...), when the file can't be read or
+ *     used. The copy is stored with all bits inverted (exitprog.o, created
  *     by the Makefile): GinBoot holds a Ginsu context block of 0x2000 bytes
  *     starting with "SNIG", and when the menu executes PotatoDC, GINXFER.BIN
  *     searches the loaded binary for such a block and overwrites it. Stored
@@ -204,55 +211,72 @@ int ginsu_base_path(char *out, size_t size)
  *
  * Either way, the image is copied to PROGRAM_START and started by exitgo.s.
  */
-#ifndef GINBOOT_DISC_FILE
-#define GINBOOT_DISC_FILE "/cd/1ST_READ.BIN"
+#ifndef EXIT_GINSU_FILE
+#define EXIT_GINSU_FILE "/cd/1ST_READ.BIN"
 #endif
 
 extern const uint32_t exitgo_start[], exitgo_end[];
-#ifdef HAVE_GINBOOT
-extern const uint32_t ginboot_inv[], ginboot_inv_end[];
-extern const char ginboot_name[];       /* build/ginboot_name.c, see the Makefile */
+/* build/exitprog_cfg.c, see the Makefile: "" when not set */
+extern const char exit_program_path[];  /* make EXITPROGRAM=... */
+extern const char exit_embed_name[];    /* file name of make EXITPROGRAM_EMBED=... */
+#ifdef HAVE_EXIT_EMBED
+extern const uint32_t exitprog_inv[], exitprog_inv_end[];
 #endif
 
-#define PROGRAM_START    0x8C010000u    /* where a Dreamcast program runs (PotatoDC, GinBoot) */
-#define GINBOOT_AREA_END 0x8C02C000u    /* GinBoot is copied to PROGRAM_START.. */
-#define GINBOOT_MAX_SIZE (GINBOOT_AREA_END - PROGRAM_START)
+#define PROGRAM_START    0x8C010000u    /* where a Dreamcast program runs (PotatoDC, the exit program) */
+#define GINBOOT_AREA_END 0x8C02C000u    /* GinBoot uses PROGRAM_START.. */
+#define RAM_END          0x8D000000u
+#define EXIT_MAX_SIZE    (RAM_END - PROGRAM_START)
 void arch_shutdown(void);           /* kernel/arch/dreamcast/kernel/init.c */
 #define P2(a) ((((uintptr_t)(a)) & 0x1FFFFFFFu) | 0xA0000000u)
 
-int exit_has_ginboot(void)
+/* The file the exit program is read from; NULL when there is none */
+static const char *exit_file(void)
 {
-#ifdef HAVE_GINBOOT
+    if (exit_program_path[0])
+        return exit_program_path;
+    return ginsu_started() ? EXIT_GINSU_FILE : NULL;
+}
+
+int exit_has_program(void)
+{
+#ifdef HAVE_EXIT_EMBED
     return 1;
 #else
-    return ginsu_started();
+    return exit_file() != NULL;
 #endif
 }
 
-const char *exit_ginboot_name(void)
+const char *exit_program_name(void)
 {
-    const char *name = strrchr(GINBOOT_DISC_FILE, '/');
-#ifdef HAVE_GINBOOT
-    if (!ginsu_started())
-        return ginboot_name;
-#endif
-    return name ? name + 1 : GINBOOT_DISC_FILE;
+    const char *path = exit_file(), *name;
+    if (!path)
+        return exit_embed_name;
+    name = strrchr(path, '/');
+    return name ? name + 1 : path;
 }
 
 /* What Exit goes back to, for the player (GinBoot starts the disc's menu) */
 const char *exit_target_name(void)
 {
-    if (exit_has_ginboot())
+    if (exit_has_program())
         return "the main program";
     return storage_has_dcload() ? "dcload" : "the Dreamcast menu";
 }
 
-/* A buffer that lies entirely above the area GinBoot is copied to, so the
-   copy can't overwrite it; NULL when there is no such memory */
-static uint32_t *ginboot_alloc(size_t bytes)
+/* The end of the area an exit program of `bytes` bytes is copied to */
+static uintptr_t exit_area_end(size_t bytes)
+{
+    uintptr_t end = PROGRAM_START + bytes;
+    return end < GINBOOT_AREA_END ? GINBOOT_AREA_END : end;
+}
+
+/* A buffer that lies entirely above `area_end`, so the copy of the exit
+   program can't overwrite it; NULL when there is no such memory */
+static uint32_t *exit_alloc(size_t bytes, uintptr_t area_end)
 {
     uint32_t *p = (uint32_t *)memalign(CACHE_LINE, (bytes + CACHE_LINE - 1) & ~(size_t)(CACHE_LINE - 1));
-    if (p && (uintptr_t)p < GINBOOT_AREA_END)
+    if (p && (uintptr_t)p < area_end)
     {
         free(p);
         return NULL;
@@ -272,35 +296,33 @@ static int ginboot_valid(const uint32_t *img, size_t words)
     return 0;
 }
 
-/* GinBoot read from the Ginsu disc; NULL when it can't be used */
-static uint32_t *ginboot_from_disc(size_t *words)
+/* The exit program read from its file; NULL when it can't be used */
+static uint32_t *exit_from_file(const char *path, size_t *words)
 {
     uint32_t *img = NULL;
     size_t size, n = 0;
     file_t f;
 
     *words = 0;
-    if (!ginsu_started())
-        return NULL;                    /* not started by a Ginsu menu */
-    f = fs_open(GINBOOT_DISC_FILE, O_RDONLY);
+    f = fs_open(path, O_RDONLY);
     if (f == FILEHND_INVALID)
     {
-        printf("exit: %s not found\n", GINBOOT_DISC_FILE);
+        printf("exit: %s not found\n", path);
         return NULL;
     }
     size = fs_total(f);
-    if (size == (size_t)-1 || size == 0 || size > GINBOOT_MAX_SIZE)
-        printf("exit: %s has an unexpected size\n", GINBOOT_DISC_FILE);
-    else if (!(img = ginboot_alloc(size)))
-        printf("exit: cannot place %s\n", GINBOOT_DISC_FILE);
+    if (size == (size_t)-1 || size == 0 || size > EXIT_MAX_SIZE)
+        printf("exit: %s has an unexpected size\n", path);
+    else if (!(img = exit_alloc(size, exit_area_end(size))))
+        printf("exit: cannot place %s\n", path);
     else
     {
         n = (size + 3) / 4;
         img[n - 1] = 0;                 /* a partial last word is padded with zeroes */
         if ((size_t)fs_read(f, img, size) != size)
-            printf("exit: cannot read %s\n", GINBOOT_DISC_FILE);
-        else if (!ginboot_valid(img, n))
-            printf("exit: %s is not GinBoot\n", GINBOOT_DISC_FILE);
+            printf("exit: cannot read %s\n", path);
+        else if (!exit_program_path[0] && !ginboot_valid(img, n))
+            printf("exit: %s is not GinBoot\n", path);  /* only the implicit Ginsu file is checked */
         else
             *words = n;
         if (*words != n)
@@ -313,30 +335,31 @@ static uint32_t *ginboot_from_disc(size_t *words)
     return img;
 }
 
-#ifdef HAVE_GINBOOT
-/* GinBoot embedded at build time (make GINBOOT=...); NULL when it can't be used */
-static uint32_t *ginboot_from_build(size_t *words)
+#ifdef HAVE_EXIT_EMBED
+/* The exit program embedded at build time (make EXITPROGRAM_EMBED=...);
+   NULL when it can't be used */
+static uint32_t *exit_from_build(size_t *words)
 {
-    size_t n = (size_t)(ginboot_inv_end - ginboot_inv), i;
+    size_t n = (size_t)(exitprog_inv_end - exitprog_inv), i;
     uint32_t *img;
 
-    if (n * 4 > GINBOOT_MAX_SIZE || !(img = ginboot_alloc(n * 4)))
+    if (n * 4 > EXIT_MAX_SIZE || !(img = exit_alloc(n * 4, exit_area_end(n * 4))))
     {
-        printf("exit: cannot place the embedded GinBoot\n");
+        printf("exit: cannot place the embedded %s\n", exit_embed_name);
         return NULL;
     }
     for (i = 0; i < n; i++)
-        img[i] = ~ginboot_inv[i];
+        img[i] = ~exitprog_inv[i];
     *words = n;
     return img;
 }
 #endif
 
-/* Starts the GinBoot image; only returns (with img freed) if it cannot run */
-static void start_ginboot(uint32_t *img, size_t words, const char *from)
+/* Starts the exit program image; only returns (with img freed) if it cannot run */
+static void start_exit_program(uint32_t *img, size_t words, const char *from)
 {
     size_t code = (size_t)((const uint8_t *)exitgo_end - (const uint8_t *)exitgo_start);
-    uint32_t *tramp = ginboot_alloc(code);
+    uint32_t *tramp = exit_alloc(code, exit_area_end(words * 4));
     void (*go)(const uint32_t *, uint32_t);
 
     if (!tramp)
@@ -346,7 +369,7 @@ static void start_ginboot(uint32_t *img, size_t words, const char *from)
         return;
     }
     memcpy(tramp, exitgo_start, code);
-    printf("exit: starting GinBoot from %s (%u bytes)\n", from, (unsigned)(words * 4));
+    printf("exit: starting the exit program from %s (%u bytes)\n", from, (unsigned)(words * 4));
 
     storage_unmount();
     arch_shutdown();                    /* KOS drivers off, interrupts off */
@@ -357,24 +380,25 @@ static void start_ginboot(uint32_t *img, size_t words, const char *from)
     go((const uint32_t *)P2(img), (uint32_t)words);
 }
 
-/* Only returns when no GinBoot could be started */
-static void launch_ginboot(void)
+/* Only returns when no exit program could be started */
+static void launch_exit_program(void)
 {
     size_t words = 0;
-    uint32_t *img = ginboot_from_disc(&words);
+    const char *path = exit_file();
+    uint32_t *img = path ? exit_from_file(path, &words) : NULL;
 
     if (img)
-        start_ginboot(img, words, GINBOOT_DISC_FILE);
-#ifdef HAVE_GINBOOT
-    img = ginboot_from_build(&words);
+        start_exit_program(img, words, path);
+#ifdef HAVE_EXIT_EMBED
+    img = exit_from_build(&words);
     if (img)
-        start_ginboot(img, words, "the build");
+        start_exit_program(img, words, "the build");
 #endif
 }
 
 void potato_exit(void)
 {
-    launch_ginboot();                   /* only returns if no GinBoot can run */
+    launch_exit_program();              /* only returns if no exit program can run */
     storage_unmount();
     if (storage_has_dcload())
         arch_exit();                    /* back to dc-tool */

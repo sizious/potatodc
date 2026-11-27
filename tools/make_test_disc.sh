@@ -4,7 +4,7 @@
 #
 #  Builds build/testdisc/potatodc-ginsu.cdi: a minimal Ginsu disc
 #  (GinBoot + GINSU.INI) configured with PotatoDC as its primary app in
-#  standalone mode, with GinBoot embedded as the exit target. Exiting PotatoDC
+#  standalone mode, with GinBoot embedded as the exit program. Exiting PotatoDC
 #  displays GinBoot's splash screen, followed by PotatoDC again. Imports GinBoot,
 #  IP.BIN, GINXFER.BIN, and SPLASH.PVR from the target menu disc.
 #
@@ -47,7 +47,7 @@ if [ -n "$ARGUMENT" ]; then
     base=$(basename "$VMS")
     name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
     ext=$(echo "${base##*.}" | tr 'a-z' 'A-Z')
-    make GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
+    make EXITPROGRAM_EMBED="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
     cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/POTATODC.BIN" || exit 1
     cp "$VMS" "$OUT/cd_root/POTATODC/$name.$ext" || exit 1
     for e in VMI vmi; do
@@ -57,7 +57,7 @@ if [ -n "$ARGUMENT" ]; then
 elif [ -n "$EXTERNAL" ]; then
     base=$(basename "$VMS")
     name=$(echo "${base%.*}" | tr 'a-z' 'A-Z')
-    make GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
+    make EXITPROGRAM_EMBED="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
     cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/$name.BIN" || exit 1
     ext=$(echo "${base##*.}" | tr 'a-z' 'A-Z')
     cp "$VMS" "$OUT/cd_root/POTATODC/$name.$ext" || exit 1
@@ -66,7 +66,7 @@ elif [ -n "$EXTERNAL" ]; then
     done
 else
     name=POTATODC
-    make VMS="$VMS" GINBOOT="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
+    make VMS="$VMS" EXITPROGRAM_EMBED="$OUT/1ST_READ.BIN" $MAKEOPTS bin || exit 1
     cp build/POTATODC.BIN "$OUT/cd_root/POTATODC/POTATODC.BIN" || exit 1
 fi
 cat > "$OUT/cd_root/GINSU.INI" <<EOF

@@ -9,7 +9,7 @@ For the core emulator engine, see [EMULATION.md](EMULATION.md); for save managem
 PotatoDC operates in one of two modes, determined at boot time:
 
 1. **Normal Browser Mode**: Activated when no game is embedded in the romdisk. Displays the interactive file browser, storage navigation, visual theme, and START menu.
-2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`), when the build names a program file on the disc (`make PROGRAM=...`), or when a Ginsu compilation menu names the program (on the command line, or by the executable's own name). Boots directly into the program without displaying the browser, after the splash screen; the splash is skipped when the exit goes to GinBoot (started by a Ginsu menu, or built with `make GINBOOT=`).
+2. **Standalone Autoboot Mode**: Activated when a game was embedded at build time (`make VMS=...`), when the build names a program file on the disc (`make PROGRAM=...`), or when a Ginsu compilation menu names the program (on the command line, or by the executable's own name). Boots directly into the program without displaying the browser, after the splash screen; the splash is skipped when the exit goes to an exit program (started by a Ginsu menu, or built with `make EXITPROGRAM=` or `make EXITPROGRAM_EMBED=`).
 
 ### Standalone Execution from Disc (Ginsu Launch Context)
 
@@ -23,9 +23,10 @@ On Ginsu discs, PotatoDC can run standalone without requiring each game to be em
    - **The executable's own name**: `\VMU\PNA.BIN` plays `PNA.VMS` next to it (one copy of the binary per program).
 4. A name without an extension takes `NAME.VMS` (+ `NAME.VMI`), else `NAME.DCI`, else `NAME.VMU`. If found, PotatoDC enters standalone mode and launches the game immediately.
 
-To build this multi-game binary:
+To build this multi-game binary (a plain `make bin` works too: started by a Ginsu menu, PotatoDC reads GinBoot from the disc at exit):
 ```sh
-make GINBOOT=path/to/1ST_READ.BIN bin
+make EXITPROGRAM=/cd/1ST_READ.BIN bin            # exit program read from the disc at exit, nothing embedded
+make EXITPROGRAM_EMBED=path/to/1ST_READ.BIN bin  # exit program embedded, as a fallback
 ```
 
 ### Standalone Execution from Disc Without Ginsu (`make PROGRAM=`)
@@ -97,7 +98,7 @@ Filter parameters are applied via `tv_filter_poll()` during `render_frame()` aft
 
 When selecting **Exit** from the START menu, PotatoDC shuts down through one of three pathways (`src/dc/platform.c`):
 
-1. **GinBoot**: Used on a Ginsu disc. The image is taken from, in this order: the disc itself (`/cd/1ST_READ.BIN`, the disc's own binhacked boot binary, read at exit time) when a Ginsu menu started PotatoDC, accepted only if it holds a Ginsu context block like GinBoot does; then the copy embedded at compile time (`make GINBOOT=...`), stored bitwise-inverted (`tools/ginboot_inv.py`) so GINXFER does not overwrite it at launch. A single generic build (no `GINBOOT`) thus works on every Ginsu disc, and needs no rebuild when the disc's MSINFO changes. Either way, PotatoDC quiesces hardware, flushes operand cache, copies GinBoot to `0x8C010000` via P2 space using a relocated RAM trampoline (`src/dc/exitgo.s`), restores registers, and transfers control via `rte`. If neither image can be used, the next pathway is taken.
+1. **Exit program** (GinBoot on a Ginsu disc): The image is taken from, in this order: the file named at build time (`make EXITPROGRAM=/cd/...`, any KOS path, read at exit time, taken as it is, nothing embedded); else, when a Ginsu menu started PotatoDC, the disc itself (`/cd/1ST_READ.BIN`, the disc's own binhacked boot binary), accepted only if it holds a Ginsu context block like GinBoot does; then the copy embedded at compile time (`make EXITPROGRAM_EMBED=...`), stored bitwise-inverted (`tools/exitprog_inv.py`) so GINXFER does not overwrite it at launch. A single generic build (no `EXITPROGRAM_EMBED`) thus works on every Ginsu disc, and needs no rebuild when the disc's MSINFO changes. Either way, PotatoDC quiesces hardware, flushes operand cache, copies the image to `0x8C010000` via P2 space using a relocated RAM trampoline (`src/dc/exitgo.s`), restores registers, and transfers control via `rte`. If no image can be used, the next pathway is taken. The former `GINBOOT=` option is refused with a message naming the new ones.
 2. **dcload**: If booted over dcload-ip or dcload-serial, returns control to `dc-tool`.
 3. **Dreamcast Dashboard**: Default fallback returning to the system BIOS menu.
 

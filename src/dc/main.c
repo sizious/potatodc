@@ -12,9 +12,9 @@
  *               Y = Run BIOS when a Sega BIOS is chosen.
  *
  * START opens the menu in both (Copy to VMU, Sound, TV filter, VMU, BIOS,
- * Reset, About, Exit...). Leaving PotatoDC starts GinBoot when the build
- * embeds it (make GINBOOT=...), else returns to dcload if attached, else to
- * the BIOS menu (platform.c).
+ * Reset, About, Exit...). Leaving PotatoDC starts the exit program
+ * (GinBoot on a Ginsu disc; make EXITPROGRAM=... or EXITPROGRAM_EMBED=...),
+ * else returns to dcload if attached, else to the BIOS menu (platform.c).
  *
  * Playing: D-pad = VMU D-pad, A = A, B = B, X = SLEEP, Y = MODE.
  *
@@ -2430,7 +2430,7 @@ static int credits_version_fixed(void)
 
 /* How this PotatoDC was built, for the About screen: the embedded program
    (standalone mode), the embedded BIOS dump (make BIOS=, in /rd) and the
-   exit routine (GinBoot), names marked. Returns the number of lines (0-3). */
+   exit program (GinBoot on a Ginsu disc), names marked. Returns the number of lines (0-3). */
 #define ABOUT_STATUS_MAX 3
 static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
 {
@@ -2444,8 +2444,8 @@ static int about_status(char s[ABOUT_STATUS_MAX][LINE_BUF])
                      g_bioses[k].ver[0] ? g_bioses[k].ver : bios_file(k));
             break;
         }
-    if (exit_has_ginboot())                 /* back to the disc's menu */
-        snprintf(s[n++], LINE_BUF, "Exit: \001%s\001", exit_ginboot_name());
+    if (exit_has_program())                 /* back to the disc's menu */
+        snprintf(s[n++], LINE_BUF, "Exit: \001%s\001", exit_program_name());
     return n;
 }
 
@@ -3106,7 +3106,7 @@ static void apply_layout(void)
 }
 
 /*
- * Splash screen (not when exiting to GinBoot: the Ginsu disc has its own):
+ * Splash screen (not when exiting to an exit program: the Ginsu disc has its own):
  * the theme's SPLASH image, or a text title on the background, faded in from
  * black and out again. Any button skips to the fade-out.
  */
@@ -3404,7 +3404,7 @@ int main(int argc, char **argv)
     if (g_standalone)
     {
         load_bios(0);                       /* romdisk only: never touch the disc */
-        if (exit_has_ginboot())
+        if (exit_has_program())
             theme_free_splash();            /* a Ginsu disc's program: no splash, the
                                                Ginsu disc has its own, shown on the way back */
         else

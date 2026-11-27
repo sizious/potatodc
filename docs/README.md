@@ -7,7 +7,7 @@ Internal architecture, technical specifications, and development documentation f
 The technical documentation is organized into focused topical guides:
 
 - **[BUILDING.md](BUILDING.md)**: Build environment setup (KallistiOS / DreamSDK), Makefile targets (`cdi`, `bin`, `test`), `cd_root/` disc packaging, build configuration flags, automated testing macros, and test disc generation.
-- **[FRONTEND.md](FRONTEND.md)**: Dreamcast frontend architecture, operating modes (Browser vs. Standalone autoboot), storage device drivers (`/cd`, `/sd`, `/pc`, `/ide`), CD lid polling, PowerVR TV scaler filtering, controller input, and exit hand-off mechanisms (GinBoot, dcload, BIOS).
+- **[FRONTEND.md](FRONTEND.md)**: Dreamcast frontend architecture, operating modes (Browser vs. Standalone autoboot), storage device drivers (`/cd`, `/sd`, `/pc`, `/ide`), CD lid polling, PowerVR TV scaler filtering, controller input, and exit hand-off mechanisms (exit program/GinBoot, dcload, BIOS).
 - **[EMULATION.md](EMULATION.md)**: VMU emulation core architecture, Sanyo LC86K87 CPU details, memory mapping, core public C API, High-Level Emulation (HLE) BIOS routines, official BIOS auto-detection, "Run BIOS" mode, and file formats (`.VMS`, `.DCI`, `.VMU`).
 - **[SAVES_SETTINGS.md](SAVES_SETTINGS.md)**: Save data diff engine, flash write tracking, VMU save file structure (`PDCS`), persistent settings (`POTATODC.SYS`), and the physical VMU copy routine.
 - **[TESTING.md](TESTING.md)**: Host PC testing tools (`hletest`, `vmurun`, `vmubatch`, `vmutrace`), compatibility results across 127 tested games, and physical console validation status.
@@ -39,8 +39,8 @@ The technical documentation is organized into focused topical guides:
 | `src/dc/main.c` | Frontend lifecycle, operating modes, browser list, CD lid polling, menus, settings, splash animation, LCD mirroring | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/theme.c` | Theme engine: `THEME.INI` parsing, PVR texture loading, font atlas rendering, icon management | [themes/README.md](../themes/README.md) |
 | `src/dc/save.c` | Save game management, flash write debouncing, diff page saving, and settings persistence | [SAVES_SETTINGS.md](SAVES_SETTINGS.md) |
-| `src/dc/platform.c` | Storage device mounting, Ginsu launch context, and exit hand-off mechanisms (GinBoot, dcload, BIOS) | [FRONTEND.md](FRONTEND.md) |
-| `src/dc/exitgo.s` | Relocated RAM trampoline for jumping into GinBoot at `0x8C010000` | [FRONTEND.md](FRONTEND.md) |
+| `src/dc/platform.c` | Storage device mounting, Ginsu launch context, and exit hand-off mechanisms (exit program/GinBoot, dcload, BIOS) | [FRONTEND.md](FRONTEND.md) |
+| `src/dc/exitgo.s` | Relocated RAM trampoline for jumping into the exit program (GinBoot) at `0x8C010000` | [FRONTEND.md](FRONTEND.md) |
 | `src/dc/version.c` | Version and timestamp formatting displayed on splash and About screens | [BUILDING.md](BUILDING.md) |
 | `test/vmurun.c` | Headless execution runner: produces PNG frame contact sheets, WAV audio captures, and raw LCD logs | [TESTING.md](TESTING.md) |
 | `test/vmubatch.c` | Automated batch test runner: executes test suites headless with single-line status summaries | [TESTING.md](TESTING.md) |
@@ -54,5 +54,5 @@ The technical documentation is organized into focused topical guides:
 | `tools/bmp2vmu.py` | Converts `VMUICON.bmp` to the 192-byte `VMUICON.BIN` shown on physical VMUs | [themes/README.md](../themes/README.md) |
 | `tools/make_trigger_icons.py` | Generates the `BTN_L` / `BTN_R` icons from a font atlas | [themes/README.md](../themes/README.md) |
 | `tools/make_template.py` | Draws the layout template (`themes/TEMPLATE.png`) | [themes/README.md](../themes/README.md) |
-| `tools/ginboot_inv.py` | Inverts GinBoot binary bits to prevent false signature matches during build packaging | [FRONTEND.md](FRONTEND.md) |
+| `tools/exitprog_inv.py` | Inverts the embedded exit program's bits to prevent false signature matches during build packaging | [FRONTEND.md](FRONTEND.md) |
 | `tools/make_test_disc.sh` | Builds a standalone Ginsu test disc image | [BUILDING.md](BUILDING.md) |
